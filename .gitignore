@@ -1,0 +1,19 @@
+# Python / tooling
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Raw experiment output is regenerated from configs, never committed
+results/
+
+# Generated figures: only the final paper figures are tracked
+figures/*
+!figures/paper/
