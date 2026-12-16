@@ -52,6 +52,8 @@ def test_rerun_reproduces_results_exactly(tmp_path: Path) -> None:
     assert a.read_bytes() == b.read_bytes()
     rows = list(csv.DictReader(a.open()))
     assert len(rows) == 4 * 2 * 4  # points x topologies x schemes
+    for r in rows:  # 6 stations over 4 APs
+        assert 2 <= int(r["max_stas_per_ap"]) <= 6 and 0 <= int(r["min_stas_per_ap"]) <= 1
     for r in rows:
         gap = float(r["gap_to_ilp_pct"])
         assert gap == 0.0 if r["scheme"] == "ilp" else gap >= -1e-9

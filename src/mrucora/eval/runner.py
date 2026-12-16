@@ -14,8 +14,10 @@ All points share the root seed, so topology ``index`` is the same drop wherever 
 do not change the drop: schemes and points are compared on paired instances.
 
 Outputs in ``out_dir``:
-- ``results.csv``: one row per (point, topology, scheme) with the swept values, all metrics
-  (``eval.metrics``), the gap to the ILP when the ILP is among the schemes, and the config hash.
+- ``results.csv``: one row per (point, topology, scheme) with the swept values, the load of the
+  busiest and quietest AP of that topology (stations associated; used to group results by the
+  natural load imbalance, E1), all metrics (``eval.metrics``), the gap to the ILP when the ILP is
+  among the schemes, and the config hash.
   It contains no timings, so re-running the same experiment reproduces it byte for byte.
 - ``timing.csv``: run time of every (point, topology, scheme) in ms (machine dependent).
 - ``points.yaml``: the full resolved config of every point.
@@ -32,6 +34,7 @@ from multiprocessing import Pool
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import yaml
 
 from mrucora.alloc.model import build_problem, validate
@@ -108,6 +111,7 @@ def run_instance(job: tuple[int, ExperimentCfg, int]) -> tuple[int, int, list[di
     """All schemes on one topology of one point: (point, index, rows with a 'time_ms' entry)."""
     p_idx, cfg, index = job
     prob = build_problem(cfg, index)
+    load = np.bincount(prob.topology.assoc, minlength=prob.topology.n_aps)
     rows: list[dict[str, Any]] = []
     for name in cfg.schemes:
         scheme = get_scheme(name)
@@ -117,6 +121,7 @@ def run_instance(job: tuple[int, ExperimentCfg, int]) -> tuple[int, int, list[di
         validate(prob, alloc)
         m = compute_metrics(prob, alloc, scheme.coordinated, cfg.traffic.coord_overhead_ms)
         rows.append({"scheme": name, "status": status, "coordinated": scheme.coordinated,
+                     "max_stas_per_ap": int(load.max()), "min_stas_per_ap": int(load.min()),
                      **m.as_dict(), "time_ms": elapsed_ms})  # fmt: skip
     ilp = next((r for r in rows if r["scheme"] == "ilp"), None)
     for r in rows:
@@ -169,8 +174,8 @@ def run_experiment(
     else:
         collect(map(run_instance, jobs))
 
-    head = [*keys, "index", "scheme", "status", "coordinated", *METRIC_FIELDS, "gap_to_ilp_pct",
-            "config_hash"]  # fmt: skip
+    head = [*keys, "index", "max_stas_per_ap", "min_stas_per_ap", "scheme", "status", "coordinated",
+            *METRIC_FIELDS, "gap_to_ilp_pct", "config_hash"]  # fmt: skip
     res_path, tim_path = out / "results.csv", out / "timing.csv"
     with res_path.open("w", newline="") as fr, tim_path.open("w", newline="") as ft:
         wr, wt = csv.writer(fr), csv.writer(ft)
@@ -181,7 +186,8 @@ def run_experiment(
             vals = [point[k] for k in keys]
             h = config_hash(cfg)
             for r in rows:
-                wr.writerow([*vals, idx, r["scheme"], r["status"], r["coordinated"],
+                wr.writerow([*vals, idx, r["max_stas_per_ap"], r["min_stas_per_ap"],
+                             r["scheme"], r["status"], r["coordinated"],
                              *(r[f] for f in METRIC_FIELDS), r["gap_to_ilp_pct"], h])  # fmt: skip
                 wt.writerow([*vals, idx, r["scheme"], f"{r['time_ms']:.3f}"])
     if progress:

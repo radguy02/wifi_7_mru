@@ -1,0 +1,15 @@
+# E1 - MRU gain (PLAN M7, RESEARCH_NOTES §12).
+# Same coordinated algorithm with and without MRUs on the same topologies, so the difference is the
+# gain from MRUs alone. Load imbalance is the natural one of random drops with strongest-signal
+# association (no hotspot parameter, user decision 2026-12-16): results.csv records the stations of
+# the busiest and quietest AP per topology, and the analysis groups topologies by it.
+extends: base_residential.yaml
+name: e1_mru_gain
+schemes:
+  - mrucora                # MRU-CoRA
+  - co_ofdma_no_mru        # same algorithm, single RUs only, no Phase 3
+  - mrucora_no_phase3      # design check: MRUs in the split, no leftover merging
+  - mrucora_proportional   # design check: the plan's first proportional band split
+sweep:
+  extends: [base_residential.yaml, base_enterprise.yaml]
+  phy.bandwidth_mhz: [80, 160, 320]
