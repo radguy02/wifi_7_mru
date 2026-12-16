@@ -180,11 +180,21 @@ def _hungarian(problem: Problem, sts: Sequence[int], slots: Sequence[int], kind:
 
 
 def packed_split(
-    problem: Problem, classes: Sequence[Sequence[int]], kind: ObjectiveKind, mru: bool = True
+    problem: Problem,
+    classes: Sequence[Sequence[int]],
+    kind: ObjectiveKind,
+    mru: bool = True,
+    within: Block | None = None,
 ) -> tuple[dict[int, int], list[Block]]:
-    """Packed Phase 2 (see module docstring); returns ({station: pattern id}, units per class)."""
+    """Packed Phase 2 (see module docstring); returns ({station: pattern id}, units per class).
+
+    ``within`` restricts every pattern to those units (used by the per-AP baselines; MRU-CoRA
+    itself uses the whole band).
+    """
     eff = problem.effective_rate_bps
-    slots = _ru_slots(problem, mru=mru)
+    slots = _ru_slots(problem, within, mru=mru)
+    if not slots:
+        return {}, [frozenset() for _ in classes]
     sizes = sorted({p.data_tones for p in slots})
     rep = {s: next(p.id for p in slots if p.data_tones == s) for s in sizes}
     mask = {p.id: sum(1 << u for u in p.units) for p in slots}

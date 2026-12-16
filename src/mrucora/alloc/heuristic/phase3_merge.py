@@ -26,15 +26,22 @@ GAIN_TOL_BPS = 1e-9
 
 
 def merge_leftovers(
-    problem: Problem, assign: dict[int, int], stations: Sequence[int], kind: ObjectiveKind
+    problem: Problem,
+    assign: dict[int, int],
+    stations: Sequence[int],
+    kind: ObjectiveKind,
+    within: frozenset[int] | None = None,
 ) -> tuple[dict[int, int], int]:
-    """Phase 3; returns (new {station: pattern id}, number of merges applied)."""
+    """Phase 3; returns (new {station: pattern id}, number of merges applied).
+
+    ``within`` restricts leftovers to those units (per-AP baselines); default: the whole band.
+    """
     patterns = problem.patterns
     eff = problem.effective_rate_bps
     w = problem.weights if kind == "pf" else np.ones(problem.n_stas)
     assoc = problem.topology.assoc
     conflict = problem.conflict
-    rus = [p for p in patterns if p.kind == "RU"]
+    rus = [p for p in patterns if p.kind == "RU" and (within is None or p.units <= within)]
     assign = dict(assign)
     merges = 0
 
