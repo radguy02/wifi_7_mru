@@ -6,8 +6,9 @@ It simulates downlink resource allocation where several Wi-Fi 7 (802.11be) APs s
 experiment draws random network snapshots (topology, path loss, SINR, conflict graph). It then compares an exact ILP,
 the three-phase heuristic MRU-CoRA and several baselines on throughput, fairness, spectrum use and runtime.
 
-The build plan is in `PLAN.md`, conventions in `CLAUDE.md`, and the research design in
-`MRU-Aware Coordinated OFDMA Research Plan.md`.
+The build plan is in `PLAN.md`, conventions in `CLAUDE.md`, the research design in
+`MRU-Aware Coordinated OFDMA Research Plan.md`, and standard facts and modelling decisions for the
+paper in `RESEARCH_NOTES.md`.
 
 ## Install
 
@@ -44,4 +45,5 @@ src/mrucora/   phy/ (tones, patterns, MCS, channel)  net/ (topology, conflict gr
 data/patterns/ RU/MRU pattern tables per bandwidth, from IEEE Std 802.11be-2024 Clause 36
 configs/       one YAML per experiment
 tests/         mirrors src/
+tools/         extract_80211be_tables.py: regenerates data/patterns from the standard's text
 ```
