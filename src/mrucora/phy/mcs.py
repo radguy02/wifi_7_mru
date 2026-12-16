@@ -4,7 +4,8 @@ Modulation and code rate per MCS: IEEE Std 802.11be-2024, EHT-MCS 0-13 (BPSK 1/2
 OFDM symbol: 12.8 us data + 0.8 us guard interval = 13.6 us (IEEE Std 802.11be-2024, Clause 36).
 
 SINR thresholds are not standard data: they are config values with a cited source
-(``PhyCfg.mcs_min_sinr_db``) and are always passed in explicitly.
+(``PhyCfg.mcs_min_sinr_db``) and are always passed in explicitly. The project derives them from the
+receiver minimum input sensitivity of Table 36-67 (see :func:`sinr_thresholds_from_sensitivity`).
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from math import log10
 
 import numpy as np
 from numpy.typing import NDArray
@@ -47,6 +49,35 @@ MCS_TABLE: tuple[McsEntry, ...] = (
     McsEntry(12, "4096-QAM", 12, Fraction(3, 4)),
     McsEntry(13, "4096-QAM", 12, Fraction(5, 6)),
 )
+
+
+THERMAL_NOISE_DBM_PER_HZ = -174.0
+"""Thermal noise power spectral density at room temperature (kT)."""
+
+RX_SENSITIVITY_DBM: dict[int, tuple[float, ...]] = {
+    20: (-82, -79, -77, -74, -70, -66, -65, -64, -59, -57, -54, -52, -49, -46),
+    40: (-79, -76, -74, -71, -67, -63, -62, -61, -56, -54, -51, -49, -46, -43),
+    80: (-76, -73, -71, -68, -64, -60, -59, -58, -53, -51, -48, -46, -43, -40),
+    160: (-73, -70, -68, -65, -61, -57, -56, -55, -50, -48, -45, -43, -40, -37),
+    320: (-70, -67, -65, -62, -58, -54, -53, -52, -47, -45, -42, -40, -37, -34),
+}
+"""Receiver minimum input level sensitivity (dBm) for EHT-MCS 0-13 per PPDU bandwidth (MHz),
+IEEE Std 802.11be-2024 Table 36-67 (36.3.21.2). EHT-MCS 14/15 (DCM) are not used here."""
+
+
+def noise_power_dbm(bandwidth_hz: float, noise_figure_db: float) -> float:
+    """Thermal noise power over a bandwidth: -174 dBm/Hz + 10 log10(B) + NF."""
+    return THERMAL_NOISE_DBM_PER_HZ + 10 * log10(bandwidth_hz) + noise_figure_db
+
+
+def sinr_thresholds_from_sensitivity(noise_figure_db: float) -> tuple[float, ...]:
+    """Minimum SINR per MCS = Table 36-67 sensitivity minus the receiver noise floor (dB).
+
+    Uses the 20 MHz column; every bandwidth doubling adds 3 dB to both the sensitivity and the
+    noise power, so the result does not depend on the bandwidth (see tests). Rounded to 0.01 dB.
+    """
+    noise = noise_power_dbm(20e6, noise_figure_db)
+    return tuple(round(s - noise, 2) for s in RX_SENSITIVITY_DBM[20])
 
 
 def _check_thresholds(thresholds_db: Sequence[float]) -> None:
