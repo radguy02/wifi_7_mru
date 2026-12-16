@@ -1,19 +1,26 @@
-"""The allocation problem instance shared by the ILP, MRU-CoRA and the baselines.
+"""Problem instances, allocations, the validator and objectives shared by every allocator.
 
-A :class:`Problem` holds one snapshot: topology, pattern set K, per-station rates on every pattern
-(without and with reuse), the conflict graph, backlogs, weights and optional QoS minimum rates.
-``Allocation``, ``validate()`` and ``objective()`` are added in PLAN task 3.1.
+- :class:`Problem`: one snapshot (topology, pattern set K, planning rates, conflict graph, backlogs,
+  weights, optional QoS minimum rates).
+- :class:`Allocation`: station -> pattern assignments.
+- :func:`validate`: the single referee for pattern validity and constraints C1-C4 (CLAUDE.md 5.7).
+- :func:`objective`: sum / weighted sum / max-min of the effective planning rates
+  r~ = min(r, Q/T_TXOP), as in the formulation.
+- :func:`realized_rates_bps`: what each station actually gets, with the SINR caused by every other
+  AP that uses any of its units (one MCS per station). All schemes are scored with this.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 import networkx as nx
 import numpy as np
 from numpy.typing import NDArray
 
-from mrucora.config import ExperimentCfg
+from mrucora.config import ExperimentCfg, PhyCfg
 from mrucora.net.conflict import (
     channel_noise_dbm,
     conflict_graph,
@@ -47,6 +54,8 @@ class Problem:
     qos_min_bps: FloatArray | None
     """Minimum rate per station for C4, or None when C4 is off."""
     txop_s: float
+    phy: PhyCfg
+    """PHY settings, needed to evaluate realized rates after allocation."""
 
     @property
     def n_stas(self) -> int:
@@ -57,6 +66,18 @@ class Problem:
     def n_patterns(self) -> int:
         """Size of K."""
         return len(self.patterns)
+
+    @property
+    def plan_rate_bps(self) -> FloatArray:
+        """Rate r_{n,k} used by the formulation and the allocators (see ``rate_reuse_bps``)."""
+        return self.rate_reuse_bps
+
+    @property
+    def effective_rate_bps(self) -> FloatArray:
+        """r~_{n,k} = min(r_{n,k}, Q_n / T_TXOP), shape (N, K)."""
+        cap = self.backlog_bits / self.txop_s
+        out: FloatArray = np.minimum(self.plan_rate_bps, cap[:, None])
+        return out
 
 
 def rate_per_data_tone_bps(
@@ -123,4 +144,123 @@ def build_problem(cfg: ExperimentCfg, index: int) -> Problem:
         weights=np.ones(n),
         qos_min_bps=None if qos is None else np.full(n, qos * 1e6),
         txop_s=cfg.traffic.txop_ms * 1e-3,
+        phy=cfg.phy,
     )
+
+
+# --------------------------------------------------------------------------- allocations
+
+ObjectiveKind = Literal["sum", "pf", "maxmin"]
+QOS_TOL_BPS = 1e-6
+
+
+class AllocationError(ValueError):
+    """Raised by :func:`validate` for an infeasible allocation."""
+
+
+@dataclass(frozen=True)
+class Allocation:
+    """Station -> pattern-id assignments; stations not listed are unserved."""
+
+    pairs: tuple[tuple[int, int], ...]
+    """(station, pattern id) pairs. A station listed twice breaks C1 (caught by validate)."""
+
+    @classmethod
+    def from_dict(cls, assign: Mapping[int, int]) -> Allocation:
+        """Build from a {station: pattern id} mapping."""
+        return cls(tuple(sorted((int(n), int(k)) for n, k in assign.items())))
+
+    @property
+    def assign(self) -> dict[int, int]:
+        """{station: pattern id}; assumes C1 holds."""
+        return dict(self.pairs)
+
+
+def violations(problem: Problem, alloc: Allocation) -> list[str]:
+    """Every rule the allocation breaks, as readable messages (empty when feasible)."""
+    out: list[str] = []
+    n_sta, n_pat = problem.n_stas, problem.n_patterns
+    for n, k in alloc.pairs:
+        if not (0 <= n < n_sta and 0 <= k < n_pat):
+            out.append(f"invalid pair (station {n}, pattern {k})")
+    if out:
+        return out
+    stations = [n for n, _ in alloc.pairs]
+    for n in sorted({n for n in stations if stations.count(n) > 1}):
+        out.append(f"C1: station {n} has more than one pattern")
+    if out:
+        return out
+
+    assign = alloc.assign
+    units = {n: problem.patterns[k].units for n, k in assign.items()}
+    assoc = problem.topology.assoc
+    served = sorted(assign)
+    for x_i, i in enumerate(served):
+        for j in served[x_i + 1 :]:
+            shared = units[i] & units[j]
+            if not shared:
+                continue
+            if assoc[i] == assoc[j]:
+                out.append(f"C2: AP {assoc[i]} uses units {sorted(shared)} for stations {i}, {j}")
+            elif problem.conflict.has_edge(i, j):
+                out.append(f"C3: conflicting stations {i}, {j} share units {sorted(shared)}")
+    if problem.qos_min_bps is not None:
+        rates = station_rates_bps(problem, alloc)
+        for n in range(n_sta):
+            if rates[n] + QOS_TOL_BPS < problem.qos_min_bps[n]:
+                out.append(
+                    f"C4: station {n} gets {rates[n]:.0f} b/s < {problem.qos_min_bps[n]:.0f}"
+                )
+    return out
+
+
+def validate(problem: Problem, alloc: Allocation) -> None:
+    """Raise :class:`AllocationError` unless the allocation satisfies validity and C1-C4."""
+    found = violations(problem, alloc)
+    if found:
+        raise AllocationError("; ".join(found))
+
+
+def station_rates_bps(problem: Problem, alloc: Allocation) -> FloatArray:
+    """Effective planning rate r~ of each station under the allocation (0 if unserved)."""
+    eff = problem.effective_rate_bps
+    rates = np.zeros(problem.n_stas)
+    for n, k in alloc.pairs:
+        rates[n] = eff[n, k]
+    return rates
+
+
+def objective(problem: Problem, alloc: Allocation, kind: ObjectiveKind) -> float:
+    """Formulation objective: sum (w = 1), pf (weights), or max-min of effective rates (b/s)."""
+    rates = station_rates_bps(problem, alloc)
+    if kind == "maxmin":
+        return float(np.min(rates))
+    weights = np.ones(problem.n_stas) if kind == "sum" else problem.weights
+    return float(np.dot(weights, rates))
+
+
+def realized_rates_bps(problem: Problem, alloc: Allocation) -> FloatArray:
+    """Rate each station really gets: its SINR counts every other AP that uses any of its units.
+
+    One MCS per station (802.11be uses one MCS per user), chosen for that SINR; capped by the
+    backlog. Assumes C1 holds.
+    """
+    phy = problem.phy
+    topo = problem.topology
+    rx_mw = dbm_to_mw(phy.ap_tx_power_dbm + topo.gain_db)  # (M, N)
+    noise_mw = float(dbm_to_mw(channel_noise_dbm(phy)))
+    assign = alloc.assign
+    units = {n: problem.patterns[k].units for n, k in assign.items()}
+    rates = np.zeros(problem.n_stas)
+    for n, k in assign.items():
+        own = int(topo.assoc[n])
+        interferers = {
+            int(topo.assoc[j])
+            for j in assign
+            if topo.assoc[j] != own and not units[n].isdisjoint(units[j])
+        }
+        sinr = 10 * np.log10(rx_mw[own, n] / (noise_mw + sum(rx_mw[m, n] for m in interferers)))
+        per_tone = rate_per_data_tone_bps(np.array([sinr]), phy.mcs_min_sinr_db, phy.nss)[0]
+        rates[n] = min(per_tone * problem.patterns[k].data_tones,
+                       problem.backlog_bits[n] / problem.txop_s)  # fmt: skip
+    return rates

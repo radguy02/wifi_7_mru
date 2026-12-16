@@ -2,7 +2,7 @@
 # Every cited number names its source; see RESEARCH_NOTES.md.
 name: base_enterprise
 seed: 2026
-n_topologies: 500
+n_topologies: 200
 schemes: [mrucora]          # placeholder until allocators exist (M3-M5)
 phy:
   bandwidth_mhz: 80
