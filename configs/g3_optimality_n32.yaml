@@ -1,0 +1,14 @@
+# G3 at the experiment size: MRU-CoRA (and the no-MRU variant) against the exact ILP on exactly the
+# networks of E1/E2 (enterprise, 32 stations, 200 topologies, 160 and 320 MHz, max-min).
+# gap_to_ilp_pct in results.csv compares planning-rate worst-station throughput, as in G3 (N <= 16).
+# ILP: 1 CP-SAT worker, 600 s limit per instance (base config); status column = OPTIMAL if proven.
+extends: base_enterprise.yaml
+name: g3_optimality_n32
+topology:
+  n_stas: 32
+schemes:
+  - ilp
+  - mrucora
+  - co_ofdma_no_mru
+sweep:
+  phy.bandwidth_mhz: [160, 320]
