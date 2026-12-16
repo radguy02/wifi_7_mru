@@ -121,7 +121,7 @@ def run_instance(job: tuple[int, ExperimentCfg, int]) -> tuple[int, int, list[di
         validate(prob, alloc)
         m = compute_metrics(prob, alloc, scheme.coordinated, cfg.traffic.coord_overhead_ms)
         rows.append({"scheme": name, "status": status, "coordinated": scheme.coordinated,
-                     "max_stas_per_ap": int(load.max()), "min_stas_per_ap": int(load.min()),
+                     "max_stas_per_ap": int(np.max(load)), "min_stas_per_ap": int(np.min(load)),
                      **m.as_dict(), "time_ms": elapsed_ms})  # fmt: skip
     ilp = next((r for r in rows if r["scheme"] == "ilp"), None)
     for r in rows:
