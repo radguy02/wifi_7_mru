@@ -1,8 +1,7 @@
 """Summary tables for E1 and E2, computed from results.csv only (CLAUDE.md: numbers from CSVs).
 
-Means with 95 % confidence intervals (normal approximation, 1.96 standard errors). Gains are
-paired: every scheme sees the same topologies, so the gain is the mean of per-topology
-differences, and the relative gain is that mean divided by the reference scheme's mean.
+Means with 95 % confidence intervals and paired gains, as defined in ``mrucora.eval.stats`` (the
+paper tables use the same functions).
 
     python tools/summarize_e1_e2.py [--e1 results/e1_mru_gain] [--e2 results/e2_coord_gain]
 
@@ -16,9 +15,11 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import yaml
+
+from mrucora.eval.stats import mean_ci
+from mrucora.eval.stats import paired_gain as _paired
 
 ROOT = Path(__file__).resolve().parents[1]
 METRICS = ["min_mbps", "total_mbps", "mean_mbps", "jain"]
@@ -26,25 +27,20 @@ METRICS = ["min_mbps", "total_mbps", "mean_mbps", "jain"]
 
 def ci(x: pd.Series) -> str:
     """'mean ± half-width' of a 95 % confidence interval."""
-    x = x.dropna()
-    half = 1.96 * x.std(ddof=1) / np.sqrt(len(x)) if len(x) > 1 else float("nan")
-    return f"{x.mean():.2f} ± {half:.2f}"
+    m, half = mean_ci(x)
+    return f"{m:.2f} ± {half:.2f}"
 
 
 def paired_gain(df: pd.DataFrame, keys: list[str], a: str, b: str, metric: str) -> pd.DataFrame:
     """Per group: mean of (a - b) per topology with CI, and the relative gain in %."""
-    wide = df.pivot_table(index=[*keys, "index"], columns="scheme", values=metric)
-    diff = (wide[a] - wide[b]).rename("diff")
     out = []
-    for g, d in diff.groupby(level=list(range(len(keys)))):
-        ref = wide.loc[d.index, b].mean()
-        half = 1.96 * d.std(ddof=1) / np.sqrt(len(d))
-        rel = 100 * d.mean() / ref if ref > 0 else float("nan")
+    for g, d in df.groupby(keys):
+        w = d.pivot_table(index="index", columns="scheme", values=metric)
+        r = _paired(w[a], w[b])
         out.append({**dict(zip(keys, g if isinstance(g, tuple) else (g,), strict=True)),
-                    "n": len(d), f"{metric} gain": f"{d.mean():.2f} ± {half:.2f}",
-                    "relative %": f"{rel:.1f} ± {100 * half / ref:.1f}" if ref > 0 else "n/a",
-                    "a better / equal / worse": f"{(d > 1e-9).sum()}/{(d.abs() <= 1e-9).sum()}"
-                                                f"/{(d < -1e-9).sum()}"})  # fmt: skip
+                    "n": r.n, f"{metric} gain": f"{r.diff:.2f} ± {r.diff_half:.2f}",
+                    "relative %": f"{r.rel_pct:.1f} ± {r.rel_half_pct:.1f}",
+                    "a better / equal / worse": f"{r.better}/{r.equal}/{r.worse}"})  # fmt: skip
     return pd.DataFrame(out)
 
 

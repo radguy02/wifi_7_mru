@@ -1,0 +1,7 @@
+Scheme,N <= 16 (80/160 MHz): optimal (%),N <= 16 (80/160 MHz): mean gap (%),N <= 16 (80/160 MHz): median time (ms),"N = 32, 160 MHz: optimal (%)","N = 32, 160 MHz: mean gap (%)","N = 32, 160 MHz: median time (ms)","N = 32, 320 MHz: optimal (%)","N = 32, 320 MHz: mean gap (%)","N = 32, 320 MHz: median time (ms)"
+MRU-CoRA,100.0,0.00,7.5,100.0,0.00,39,100.0,0.00,110
+Co-OFDMA w/o MRU,43.3,8.67,4.9,0.5,24.30,31,1.5,18.47,48
+Proportional split,25.8,19.02,1.7,not run,not run,not run,not run,not run,not run
+ILP (optimum),100,0,186,100,0,6780,100,0,54541
+
+"Note: optimal: share of instances where the scheme attains the max-min optimum proven by the ILP; mean gap: mean shortfall of the worst-station rate below the optimum; median time: in ms. N <= 16: 480 instances (enterprise, M = 2-4, N = 4-16, 20 topologies each); N = 32: the 200 topologies per bandwidth of E1/E2 (M = 4). Run times: one CP-SAT worker, 10 instances in parallel on a 12-core machine; they vary by about 10% between runs."

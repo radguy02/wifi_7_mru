@@ -1,0 +1,8 @@
+Scheme,Coordinated,Worst station mean (Mb/s),Worst station 95% CI (+/- Mb/s),Total mean (Mb/s),Total 95% CI (+/- Mb/s),Jain index (mean)
+MRU-CoRA,yes,28.3,0.2,1088,4,0.973
+Co-OFDMA w/o MRU,yes,21.2,0.3,946,11,0.977
+Per-AP MRU,no,16.4,0.2,1061,7,0.828
+Equal split,no,11.3,0.2,765,11,0.834
+Greedy,yes,21.4,0.3,980,3,0.983
+
+"Note: Zero coordination overhead, 160 MHz. MRU-CoRA vs per-AP MRU, worst station: +72.9% (better in 200/200 topologies). Coordinated schemes lose a share o/T of the TXOP (T = 5.484 ms); MRU-CoRA stays ahead of per-AP MRU up to o = 2.31 ms (worst station) and 0.14 ms (total). Throughputs in Mb/s, mean +/- 95% CI."

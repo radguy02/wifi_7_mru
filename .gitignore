@@ -17,3 +17,7 @@ results/
 # Generated figures: only the final paper figures are tracked
 figures/*
 !figures/paper/
+
+# Markdown notes stay local; only the README is tracked
+*.md
+!README.md
