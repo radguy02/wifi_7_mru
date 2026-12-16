@@ -131,3 +131,9 @@ def test_mru_data_tones_match_table_36_22(bw: int) -> None:
     for p in load_patterns(bw):
         if p.kind == "MRU":
             assert p.data_tones == TABLE_36_22_DATA_TONES[p.label], p.name
+
+
+@pytest.mark.parametrize("bw", BWS)
+def test_tables_are_verified(bw: int) -> None:
+    # Confirmed against the PDF by the user on 2026-12-16 (PLAN 1.2, 1.5).
+    assert load_patterns(bw).verified
