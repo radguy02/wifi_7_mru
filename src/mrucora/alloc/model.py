@@ -22,7 +22,7 @@ from mrucora.net.conflict import (
 )
 from mrucora.net.topology import Topology, build_topology
 from mrucora.phy.channel import dbm_to_mw
-from mrucora.phy.mcs import MCS_TABLE, SYMBOL_US, best_mcs_array
+from mrucora.phy.mcs import SYMBOL_US, info_bits_per_tone
 from mrucora.phy.patterns import PatternSet, load_patterns
 
 FloatArray = NDArray[np.float64]
@@ -37,7 +37,8 @@ class Problem:
     rate_bps: FloatArray
     """Rate of station n on pattern k with no other AP on its units, shape (N, K)."""
     rate_reuse_bps: FloatArray
-    """Conservative rate when the units are reused (CLAUDE.md 5.5), shape (N, K)."""
+    """Rate the allocators assume when the units are reused, shape (N, K): equal to ``rate_bps``
+    for reuse_rate 'interference_free', the conservative rate for 'conservative'."""
     conflict: nx.Graph
     backlog_bits: FloatArray
     """Queued bits per station Q_n (inf for full buffer), shape (N,)."""
@@ -62,10 +63,8 @@ def rate_per_data_tone_bps(
     sinr_db: FloatArray, thresholds_db: tuple[float, ...], nss: int
 ) -> FloatArray:
     """Bits per second carried by one data subcarrier at the best MCS for each SINR (0 if none)."""
-    mcs = best_mcs_array(sinr_db, thresholds_db)
-    bits = np.array([float(e.bits_per_symbol * e.code_rate) for e in MCS_TABLE])
-    per_tone: FloatArray = np.where(mcs >= 0, bits[np.clip(mcs, 0, None)], 0.0)
-    return per_tone * nss / (SYMBOL_US * 1e-6)
+    per_tone: FloatArray = info_bits_per_tone(sinr_db, thresholds_db) * nss / (SYMBOL_US * 1e-6)
+    return per_tone
 
 
 def reuse_sinr_db(topo: Topology, cfg: ExperimentCfg, conflict: nx.Graph) -> FloatArray:
@@ -91,7 +90,7 @@ def reuse_sinr_db(topo: Topology, cfg: ExperimentCfg, conflict: nx.Graph) -> Flo
 
 def build_problem(cfg: ExperimentCfg, index: int) -> Problem:
     """Problem instance ``index`` of an experiment (topology, K, rates, conflict graph, ...)."""
-    if cfg.phy.reuse_rate != "conservative":
+    if cfg.phy.reuse_rate == "exact":
         raise NotImplementedError("reuse_rate 'exact' is milestone M9 (task 9.2)")
     if cfg.traffic.model != "full_buffer":
         raise NotImplementedError("non-full-buffer backlogs arrive with PLAN task 6.3")
@@ -106,8 +105,11 @@ def build_problem(cfg: ExperimentCfg, index: int) -> Problem:
     snr = pairwise_sinr_db(topo, cfg.phy)[np.arange(topo.n_stas), topo.assoc]
     tones = np.array([p.data_tones for p in patterns], dtype=float)
     rate = np.outer(rate_per_data_tone_bps(snr, thr, cfg.phy.nss), tones)
-    reuse_snr = reuse_sinr_db(topo, cfg, conflict)
-    rate_reuse = np.outer(rate_per_data_tone_bps(reuse_snr, thr, cfg.phy.nss), tones)
+    if cfg.phy.reuse_rate == "conservative":
+        reuse_snr = reuse_sinr_db(topo, cfg, conflict)
+        rate_reuse = np.outer(rate_per_data_tone_bps(reuse_snr, thr, cfg.phy.nss), tones)
+    else:  # interference_free: realized SINR is applied when allocations are evaluated
+        rate_reuse = rate.copy()
 
     n = topo.n_stas
     qos = cfg.alloc.qos_min_mbps

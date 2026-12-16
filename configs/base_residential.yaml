@@ -13,8 +13,12 @@ phy:
   # IEEE Std 802.11be-2024 Table 36-67 sensitivity minus noise floor (-174 dBm/Hz + 10log10(B) + 7 dB)
   mcs_min_sinr_db: [11.99, 14.99, 16.99, 19.99, 23.99, 27.99, 28.99, 29.99, 34.99, 36.99, 39.99, 41.99, 44.99, 47.99]
   mcs_sinr_source: "Derived from IEEE Std 802.11be-2024 Table 36-67 (receiver minimum input sensitivity) with NF 7 dB"
-  target_sinr_db: 11.99     # conflict-graph gamma = MCS 0 threshold (a station must still decode MCS 0)
-  reuse_rate: conservative
+  # Stations of different APs may share tones only if both still decode an MCS and the bits carried
+  # on the shared tones do not drop (RESEARCH_NOTES.md section 8). No free parameter.
+  conflict_rule: rate_gain
+  # Allocators plan with interference-free rates (as IEEE 10960493); every scheme is then scored
+  # with the SINR it actually gets. 'conservative' is kept for an ablation.
+  reuse_rate: interference_free
 topology:
   scenario: residential
   n_aps: 4

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 from typing import Any
 
@@ -25,14 +26,18 @@ def test_per_tone_rate_matches_rate_bps() -> None:
     assert per_tone[3] * 980 == pytest.approx(rate_bps(980, 13, 1))
 
 
+@pytest.mark.parametrize("mode", ["interference_free", "conservative"])
 @pytest.mark.parametrize("scenario", ["residential", "enterprise"])
-def test_reuse_rate_never_exceeds_rate(scenario: str) -> None:
+def test_reuse_rate_never_exceeds_rate(scenario: str, mode: str) -> None:
     cfg = load_config(CONFIGS / f"base_{scenario}.yaml")
+    cfg = dataclasses.replace(cfg, phy=dataclasses.replace(cfg.phy, reuse_rate=mode))
     for index in range(20):
         prob = build_problem(cfg, index)
         assert prob.rate_bps.shape == (cfg.topology.n_stas, len(prob.patterns))
         assert np.all(prob.rate_reuse_bps <= prob.rate_bps)
         assert np.all(prob.rate_reuse_bps >= 0)
+        if mode == "interference_free":
+            assert np.array_equal(prob.rate_reuse_bps, prob.rate_bps)
 
 
 def test_rates_scale_with_data_tones() -> None:
@@ -59,6 +64,7 @@ def test_qos_minimum_in_bps(cfg_dict: dict[str, Any]) -> None:
 
 def test_no_reuse_partner_means_no_rate_loss(cfg_dict: dict[str, Any]) -> None:
     # A station that conflicts with every station of every other AP has no potential reuser.
+    cfg_dict["phy"]["reuse_rate"] = "conservative"
     prob = build_problem(config_from_dict(cfg_dict), 1)
     g, a = prob.conflict, prob.topology.assoc
     for n in range(prob.n_stas):

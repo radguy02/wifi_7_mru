@@ -25,7 +25,8 @@ Bandwidth = Literal[80, 160, 320]
 Scenario = Literal["residential", "enterprise"]
 TrafficModel = Literal["full_buffer", "poisson", "xr"]
 Objective = Literal["sum", "pf", "maxmin"]
-ReuseRate = Literal["conservative", "exact"]
+ReuseRate = Literal["interference_free", "conservative", "exact"]
+ConflictRule = Literal["rate_gain", "sinr_threshold"]
 ApPlacement = Literal["random_in_cell", "cell_center"]
 
 N_MCS = 14
@@ -54,9 +55,14 @@ class PhyCfg:
     """Minimum SINR for MCS 0..13, in that order (14 values, non-decreasing)."""
     mcs_sinr_source: str
     """Citation for ``mcs_min_sinr_db``."""
-    target_sinr_db: float
-    """Target SINR gamma used to build the conflict graph."""
-    reuse_rate: ReuseRate = "conservative"
+    conflict_rule: ConflictRule
+    """'rate_gain': two stations may share tones only if that does not lower the bits carried on
+    them; 'sinr_threshold': both must keep SINR >= target_sinr_db (research plan formula)."""
+    reuse_rate: ReuseRate
+    """Rate the allocators assume on reused units: 'interference_free' (as 10960493; realized
+    SINR is applied at evaluation), 'conservative' (every potential reuser interferes), 'exact'."""
+    target_sinr_db: float | None = None
+    """Gamma for conflict_rule 'sinr_threshold'."""
 
     def __post_init__(self) -> None:
         w = "phy"
@@ -71,6 +77,11 @@ class PhyCfg:
             "must be non-decreasing in MCS index",
         )
         _require(bool(self.mcs_sinr_source.strip()), f"{w}.mcs_sinr_source", "citation required")
+        _require(
+            self.conflict_rule != "sinr_threshold" or self.target_sinr_db is not None,
+            f"{w}.target_sinr_db",
+            "required for conflict_rule sinr_threshold",
+        )
 
 
 @dataclass(frozen=True)

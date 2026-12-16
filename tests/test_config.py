@@ -32,7 +32,7 @@ def test_yaml_round_trip(tmp_path: Path, cfg_dict: dict[str, Any]) -> None:
     assert cfg.phy.bandwidth_mhz == 80
     assert cfg.schemes == ("ilp", "mrucora")
     assert len(cfg.phy.mcs_min_sinr_db) == 14
-    assert cfg.phy.reuse_rate == "conservative"  # default filled in
+    assert cfg.phy.target_sinr_db is None  # default filled in
     assert cfg.alloc.qos_min_mbps is None
 
     out = tmp_path / "out.yaml"
@@ -105,6 +105,14 @@ def test_mcs_table_length_and_order(cfg_dict: dict[str, Any]) -> None:
     cfg_dict["phy"]["mcs_min_sinr_db"] = [float(14 - i) for i in range(14)]
     with pytest.raises(ConfigError, match="non-decreasing"):
         config_from_dict(cfg_dict)
+
+
+def test_sinr_threshold_rule_needs_gamma(cfg_dict: dict[str, Any]) -> None:
+    cfg_dict["phy"]["conflict_rule"] = "sinr_threshold"
+    with pytest.raises(ConfigError, match="target_sinr_db"):
+        config_from_dict(cfg_dict)
+    cfg_dict["phy"]["target_sinr_db"] = 12.0
+    assert config_from_dict(cfg_dict).phy.target_sinr_db == 12.0
 
 
 def test_citation_required(cfg_dict: dict[str, Any]) -> None:

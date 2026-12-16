@@ -22,7 +22,8 @@ _VALID_CFG: dict[str, Any] = {
         "nss": 1,
         "mcs_min_sinr_db": [float(2 * i) for i in range(14)],
         "mcs_sinr_source": "TEST FIXTURE - not real data",
-        "target_sinr_db": 0.0,
+        "conflict_rule": "rate_gain",
+        "reuse_rate": "interference_free",
     },
     "topology": {
         "scenario": "enterprise",

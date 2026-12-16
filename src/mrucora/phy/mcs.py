@@ -100,6 +100,16 @@ def best_mcs_array(
     return np.searchsorted(np.asarray(thresholds_db), sinr_db, side="right") - 1
 
 
+def info_bits_per_tone(
+    sinr_db: NDArray[np.float64], thresholds_db: Sequence[float]
+) -> NDArray[np.float64]:
+    """Information bits per data tone per OFDM symbol per stream at the best MCS (0 if none)."""
+    mcs = best_mcs_array(np.asarray(sinr_db, dtype=float), thresholds_db)
+    bits = np.array([float(e.bits_per_symbol * e.code_rate) for e in MCS_TABLE])
+    out: NDArray[np.float64] = np.where(mcs >= 0, bits[np.clip(mcs, 0, None)], 0.0)
+    return out
+
+
 def rate_bps(data_tones: int, mcs: int, nss: int) -> float:
     """PHY rate = data_tones * bits/symbol * code rate * Nss / 13.6 us."""
     if data_tones <= 0 or nss < 1:
