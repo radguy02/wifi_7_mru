@@ -31,7 +31,8 @@ it: a union of RU-tree nodes, not necessarily contiguous.
 rounding, at least one unit per station of its largest AP), laid out largest first; each
 (class, AP) block is then cut by the same bisection restricted to single RUs inside the block. On
 the first 20 base-config topologies (seed 2026, M = 4, N = 16, 80 MHz) this stranded RU slots at
-block edges (median max-min gap to the ILP 33 % residential, 40 % enterprise), which is why
+block edges (median max-min gap to the ILP 40 %
+enterprise; 33 % in the since-removed residential scenario), which is why
 ``packed`` replaced it. ``packed`` was then developed on seed 7 only.
 
 Station matching inside a (class, AP): maxmin uses the bisection's own matching (j-th largest

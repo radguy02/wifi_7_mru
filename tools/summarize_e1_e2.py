@@ -22,7 +22,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 METRICS = ["min_mbps", "total_mbps", "mean_mbps", "jain"]
-SCENARIO = {"base_residential.yaml": "residential", "base_enterprise.yaml": "enterprise"}
 
 
 def ci(x: pd.Series) -> str:
@@ -65,42 +64,40 @@ def load_group(busiest: int, average: float) -> str:
 
 def e1(path: Path) -> None:
     df = pd.read_csv(path)
-    df["scenario"] = df["extends"].map(SCENARIO)
     df["bw"] = df["phy.bandwidth_mhz"]
     cfg = yaml.safe_load((path.parent / "points.yaml").read_text())[0]["config"]["topology"]
     avg = cfg["n_stas"] / cfg["n_aps"]
     df["load"] = df["max_stas_per_ap"].map(lambda b: load_group(b, avg))
     print("\n### E1: per scheme (mean ± 95% CI over topologies; Mb/s)\n")
-    print(per_scheme(df, ["scenario", "bw"]).to_string(index=False))
+    print(per_scheme(df, ["bw"]).to_string(index=False))
     for metric in ("min_mbps", "total_mbps"):
         print(f"\n### E1: MRU gain, MRU-CoRA - Co-OFDMA without MRU ({metric}, paired)\n")
-        print(paired_gain(df, ["scenario", "bw"], "mrucora", "co_ofdma_no_mru", metric)
+        print(paired_gain(df, ["bw"], "mrucora", "co_ofdma_no_mru", metric)
               .to_string(index=False))  # fmt: skip
     print("\n### E1: MRU gain in worst-station throughput by load of the busiest AP\n")
-    print(paired_gain(df, ["scenario", "bw", "load"], "mrucora", "co_ofdma_no_mru", "min_mbps")
+    print(paired_gain(df, ["bw", "load"], "mrucora", "co_ofdma_no_mru", "min_mbps")
           .to_string(index=False))  # fmt: skip
 
 
 def e2(path: Path) -> None:
     df = pd.read_csv(path)
-    df["scenario"] = df["extends"].map(SCENARIO)
     df["overhead_ms"] = df["traffic.coord_overhead_ms"]
     print("\n### E2: per scheme (mean ± 95% CI over topologies; Mb/s)\n")
-    print(per_scheme(df, ["scenario", "overhead_ms"]).to_string(index=False))
+    print(per_scheme(df, ["overhead_ms"]).to_string(index=False))
     for metric in ("min_mbps", "total_mbps"):
         print(f"\n### E2: coordination gain, MRU-CoRA - per-AP MRU ({metric}, paired)\n")
-        print(paired_gain(df, ["scenario", "overhead_ms"], "mrucora", "per_ap_mru", metric)
+        print(paired_gain(df, ["overhead_ms"], "mrucora", "per_ap_mru", metric)
               .to_string(index=False))  # fmt: skip
     print("\n### E2: break-even overhead (MRU-CoRA mean = per-AP MRU mean)\n")
     rows = []
     zero = df[df.overhead_ms == 0]
     txop_ms = 5.484  # base configs, traffic.txop_ms
-    for sc, d in zero.groupby("scenario"):
+    for d in (zero,):
         for metric in ("min_mbps", "total_mbps", "mean_mbps"):
             c = d[d.scheme == "mrucora"][metric].mean()
             p = d[d.scheme == "per_ap_mru"][metric].mean()
             o = txop_ms * (1 - p / c) if c > 0 else float("nan")
-            rows.append({"scenario": sc, "metric": metric, "MRU-CoRA at o=0": round(c, 2),
+            rows.append({"metric": metric, "MRU-CoRA at o=0": round(c, 2),
                          "per-AP MRU": round(p, 2), "break-even o (ms)": round(o, 3)})  # fmt: skip
     print(pd.DataFrame(rows).to_string(index=False))
 

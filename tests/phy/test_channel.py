@@ -15,7 +15,7 @@ FC = 6.0
 FREQ_TERM = 20 * math.log10(6.0 / 2.4)  # 7.9588 dB
 
 
-def test_pathloss_at_residential_breakpoint_hand_calc() -> None:
+def test_pathloss_at_5m_breakpoint_hand_calc() -> None:  # formula check, d_BP = 5 m
     # 40.05 + 20 log10(6/2.4) + 20 log10(5) = 40.05 + 7.9588 + 13.9794 = 61.988 dB
     assert float(pathloss_db(5.0, FC, 5.0)) == pytest.approx(61.988, abs=1e-3)
 
@@ -26,7 +26,7 @@ def test_pathloss_at_enterprise_breakpoint_hand_calc() -> None:
 
 
 def test_pathloss_beyond_breakpoint() -> None:
-    # 20 m residential: 61.988 + 35 log10(20/5) = 61.988 + 21.072 = 83.060 dB
+    # 20 m with d_BP = 5 m: 61.988 + 35 log10(20/5) = 61.988 + 21.072 = 83.060 dB
     assert float(pathloss_db(20.0, FC, 5.0)) == pytest.approx(83.060, abs=1e-3)
     assert float(pathloss_db(20.0, FC, 5.0)) == pytest.approx(
         40.05 + FREQ_TERM + 20 * math.log10(5) + 35 * math.log10(4)

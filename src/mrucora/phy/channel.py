@@ -1,13 +1,12 @@
 """TGax indoor path loss, log-normal shadowing, and SINR.
 
-Path loss, IEEE 802.11-14/0980r16 (TGax simulation scenarios), Scenarios 1 and 2:
+Path loss, IEEE 802.11-14/0980r16 (TGax simulation scenarios), Scenario 2 (enterprise):
 
     PL(d) = 40.05 + 20 log10(fc/2.4) + 20 log10(min(d, d_BP)) + (d > d_BP) 35 log10(d/d_BP)
             + L_wall * W                              [dB],  d = max(3D distance, 1 m), fc in GHz
 
-with d_BP = 5 m and L_wall = 5 dB (residential) or d_BP = 10 m and L_wall = 7 dB (enterprise);
-W counts walls crossed in x plus walls crossed in y. Shadowing: log-normal, sigma = 5 dB, iid per
-link. The residential floor term 18.3 F^((F+2)/(F+1)-0.46) is not used: all nodes share one floor.
+with d_BP = 10 m and L_wall = 7 dB (both read from the config); W counts walls crossed in x plus
+walls crossed in y. Shadowing: log-normal, sigma = 5 dB, iid per link. All nodes share one floor.
 
 Power model: each AP spreads its transmit power evenly over the whole channel (constant power
 spectral density), so a station's SINR is the same on every RU or MRU, and noise is taken over the

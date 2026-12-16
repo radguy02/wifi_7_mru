@@ -88,11 +88,10 @@ def test_matches_brute_force_on_random_two_station_instances(
     assert res.objective_bps == pytest.approx(_brute_force(prob, kind))
 
 
-@pytest.mark.parametrize("scenario", ["residential", "enterprise"])
 @pytest.mark.parametrize("kind", ["sum", "maxmin"])
-def test_real_instances_valid_and_optimal(scenario: str, kind: str) -> None:
-    cfg = load_config(CONFIGS / f"base_{scenario}.yaml")
-    for index in range(3):
+def test_real_instances_valid_and_optimal(kind: str) -> None:
+    cfg = load_config(CONFIGS / "base_enterprise.yaml")
+    for index in range(6):
         prob = build_problem(cfg, index)
         res = solve_ilp(prob, CFG, kind)  # type: ignore[arg-type]
         assert res.status == "OPTIMAL", res

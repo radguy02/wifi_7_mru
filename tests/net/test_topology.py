@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from mrucora.config import ExperimentCfg, config_from_dict
-from mrucora.net.topology import associate, build_topology, cell_origins, grid_shape
+from mrucora.net.topology import associate, build_topology, grid_shape
 
 
 def _cfg(cfg_dict: dict[str, Any], **topo: Any) -> ExperimentCfg:
@@ -29,15 +29,6 @@ def test_enterprise_aps_on_tgax_ceiling_grid(cfg_dict: dict[str, Any]) -> None:
     topo = build_topology(cfg, 0)
     assert topo.ap_xyz_m.tolist() == [[5, 5, 3], [15, 5, 3], [5, 15, 3], [15, 15, 3]]
     assert np.all(topo.sta_xyz_m[:, 2] == 1.0)
-
-
-def test_residential_aps_random_inside_their_apartment(cfg_dict: dict[str, Any]) -> None:
-    cfg = _cfg(cfg_dict, scenario="residential", n_aps=6, ap_placement="random_in_cell",
-               ap_height_m=1.5, sta_height_m=1.5)  # fmt: skip
-    topo = build_topology(cfg, 3)
-    origins = cell_origins(cfg.topology)
-    rel = topo.ap_xyz_m[:, :2] - origins
-    assert np.all((rel >= 0) & (rel < cfg.topology.ap_spacing_m))
 
 
 def test_stations_inside_occupied_cells(cfg_dict: dict[str, Any]) -> None:

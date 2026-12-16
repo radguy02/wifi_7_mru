@@ -1,6 +1,6 @@
 """PLAN gate G3: MRU-CoRA (and its ablations) against the exact ILP for N = 4..16.
 
-Grid: residential + enterprise x 80/160 MHz x M = 2, 3, 4 x N = 4, 8, 12, 16 x ``--topologies``
+Grid: enterprise x 80/160 MHz x M = 2, 3, 4 x N = 4, 8, 12, 16 x ``--topologies``
 topologies, objective max-min. The ``--seed`` option overrides the configs' root seed: seed 7 is
 the development seed used while designing MRU-CoRA; G3 is reported on the configs' own seed (2026).
 One CSV row per (instance, scheme) with planning-rate min and sum (b/s) and run time.
@@ -106,7 +106,7 @@ def main() -> None:
     args = ap.parse_args()
     jobs = list(
         itertools.product(
-            ["residential", "enterprise"], [80, 160], [2, 3, 4], [4, 8, 12, 16],
+            ["enterprise"], [80, 160], [2, 3, 4], [4, 8, 12, 16],
             range(args.topologies), [args.seed],
         )
     )  # fmt: skip

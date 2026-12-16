@@ -69,12 +69,14 @@ def test_rerun_reproduces_results_exactly(tmp_path: Path) -> None:
 
 
 def test_sweeping_the_base(tmp_path: Path) -> None:
-    body = SMALL.replace(
-        "sweep:", f"sweep:\n  extends: [{CONFIGS / 'base_residential.yaml'}, BASE]"
-    ).replace("BASE", str(CONFIGS / "base_enterprise.yaml"))
+    other = tmp_path / "base_other.yaml"  # a second base: the enterprise one with 6 dB walls
+    other.write_text((CONFIGS / "base_enterprise.yaml").read_text().replace(
+        "wall_loss_db: 7.0", "wall_loss_db: 6.0"))  # fmt: skip
+    body = SMALL.replace("sweep:", f"sweep:\n  extends: [{other}, BASE]").replace(
+        "BASE", str(CONFIGS / "base_enterprise.yaml"))  # fmt: skip
     (tmp_path / "exp.yaml").write_text(body)
     _, points = expand(tmp_path / "exp.yaml")
-    assert {c.topology.ap_placement for _, c in points} == {"random_in_cell", "cell_center"}
+    assert {c.topology.wall_loss_db for _, c in points} == {6.0, 7.0}
 
 
 @pytest.mark.parametrize(

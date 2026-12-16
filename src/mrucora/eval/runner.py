@@ -2,12 +2,12 @@
 
 Experiment file (YAML):
 
-    extends: base_residential.yaml   # base config, path relative to this file
+    extends: base_enterprise.yaml    # base config, path relative to this file
     name: e1_mru_gain                # any field of the base may be overridden (nested mapping)
     schemes: [mrucora, co_ofdma_no_mru]
     sweep:                           # dotted field -> list of values; cartesian product
       phy.bandwidth_mhz: [80, 160]
-      extends: [base_residential.yaml, base_enterprise.yaml]   # optional: sweep the base itself
+      extends: [base_a.yaml, base_b.yaml]   # optional: sweep the base itself
 
 Every sweep point becomes a full config that passes the strict loader (``config_from_dict``).
 All points share the root seed, so topology ``index`` is the same drop wherever the swept fields

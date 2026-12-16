@@ -1,6 +1,6 @@
 """PLAN task 3.3: ILP solve times for N = 4..16 stations, 80/160 MHz, M = 2..4 APs (gate G2).
 
-Every point starts from a base config (residential or enterprise) with bandwidth, n_aps and n_stas
+Every point starts from the enterprise base config with bandwidth, n_aps and n_stas
 overridden; topology indices 0..seeds-1 of that config are solved for each objective with one
 CP-SAT worker and the config's time limit. One CSV row per solve; a summary table is printed.
 
@@ -82,7 +82,7 @@ def main() -> None:
 
     jobs = list(
         itertools.product(
-            ["residential", "enterprise"], [80, 160], [2, 3, 4], [4, 8, 12, 16],
+            ["enterprise"], [80, 160], [2, 3, 4], [4, 8, 12, 16],
             range(args.seeds), ["maxmin", "sum"],
         )
     )  # fmt: skip

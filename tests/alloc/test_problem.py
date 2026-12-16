@@ -27,9 +27,8 @@ def test_per_tone_rate_matches_rate_bps() -> None:
 
 
 @pytest.mark.parametrize("mode", ["interference_free", "conservative"])
-@pytest.mark.parametrize("scenario", ["residential", "enterprise"])
-def test_reuse_rate_never_exceeds_rate(scenario: str, mode: str) -> None:
-    cfg = load_config(CONFIGS / f"base_{scenario}.yaml")
+def test_reuse_rate_never_exceeds_rate(mode: str) -> None:
+    cfg = load_config(CONFIGS / "base_enterprise.yaml")
     cfg = dataclasses.replace(cfg, phy=dataclasses.replace(cfg.phy, reuse_rate=mode))
     for index in range(20):
         prob = build_problem(cfg, index)
@@ -41,7 +40,7 @@ def test_reuse_rate_never_exceeds_rate(scenario: str, mode: str) -> None:
 
 
 def test_rates_scale_with_data_tones() -> None:
-    prob = build_problem(load_config(CONFIGS / "base_residential.yaml"), 0)
+    prob = build_problem(load_config(CONFIGS / "base_enterprise.yaml"), 0)
     tones = np.array([p.data_tones for p in prob.patterns], dtype=float)
     per_tone = prob.rate_bps / tones
     assert np.allclose(per_tone, per_tone[:, :1])  # same SINR on every pattern (constant PSD)

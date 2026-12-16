@@ -1,9 +1,9 @@
 """AP and station placement and association, after the TGax indoor scenarios.
 
 APs occupy square cells of side ``ap_spacing_m`` on one floor, row by row, in one row for up to
-three APs and two rows otherwise (the TGax residential floor is 2 x 10 apartments; the TGax
-enterprise office has a 2 x 2 AP grid with 10 m pitch). Residential APs are placed uniformly at
-random inside their apartment, enterprise APs at the cell centre (ceiling grid). Stations are
+three APs and two rows otherwise (the TGax enterprise office has a 2 x 2 AP grid with 10 m pitch);
+APs sit at the cell centre (ceiling grid). Only the enterprise scenario is modelled (user decision
+2026-12-16; the residential scenario was removed). Stations are
 dropped uniformly over the occupied cells and associate with the AP of highest received power,
 including shadowing (IEEE 802.11-14/0980r16).
 """
@@ -73,10 +73,7 @@ def place_nodes(cfg: TopologyCfg, rng: np.random.Generator) -> tuple[FloatArray,
     """Draw AP and station positions (x, y, z) in metres."""
     s = cfg.ap_spacing_m
     origins = cell_origins(cfg)
-    if cfg.ap_placement == "cell_center":
-        ap_xy = origins + s / 2
-    else:
-        ap_xy = origins + rng.uniform(0.0, s, size=origins.shape)
+    ap_xy = origins + s / 2  # cell_center, the only placement
     # Uniform over the union of equal-size cells: pick a cell uniformly, then a point inside it.
     cells = rng.integers(0, cfg.n_aps, size=cfg.n_stas)
     sta_xy = origins[cells] + rng.uniform(0.0, s, size=(cfg.n_stas, 2))

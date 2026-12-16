@@ -146,7 +146,8 @@ def _solve(built: _Model, seconds: float, workers: int) -> tuple[Any, cp_model.C
     solver.parameters.max_time_in_seconds = max(seconds, 0.01)
     solver.parameters.num_workers = workers
     # Full LP relaxation: proves infeasible max-min thresholds in ms instead of seconds with one
-    # worker (residential #0: 0.01 s vs 2-15 s). A search setting only; optima are unchanged.
+    # worker (an instance of the since-removed residential scenario: 0.01 s vs 2-15 s).
+    # A search setting only; optima are unchanged.
     solver.parameters.linearization_level = 2
     if built.trivially_infeasible:
         return cp_model.INFEASIBLE, solver

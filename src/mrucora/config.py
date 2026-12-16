@@ -22,12 +22,12 @@ from typing import Any, Literal, TypeVar
 import yaml
 
 Bandwidth = Literal[80, 160, 320]
-Scenario = Literal["residential", "enterprise"]
+Scenario = Literal["enterprise"]  # residential removed (user decision 2026-12-16)
 TrafficModel = Literal["full_buffer", "poisson", "xr"]
 Objective = Literal["sum", "pf", "maxmin"]
 ReuseRate = Literal["interference_free", "conservative", "exact"]
 ConflictRule = Literal["rate_gain", "sinr_threshold"]
-ApPlacement = Literal["random_in_cell", "cell_center"]
+ApPlacement = Literal["cell_center"]
 
 N_MCS = 14
 """802.11be defines MCS 0-13 (BPSK 1/2 up to 4096-QAM 5/6), IEEE Std 802.11be-2024."""
@@ -89,23 +89,23 @@ class TopologyCfg:
     """Deployment and path-loss geometry, after the TGax scenarios (IEEE 802.11-14/0980r16).
 
     APs sit on a grid of square cells of side ``ap_spacing_m`` on one floor: one row for up to
-    three APs, otherwise two rows (the TGax residential floor has 2 x 10 apartments). Stations are
-    dropped uniformly over the cells that hold an AP and join the strongest AP.
+    three APs, otherwise two rows. Stations are dropped uniformly over the cells that hold an AP and
+    join the strongest AP. Only the TGax enterprise scenario is modelled (user decision 2026-12-16).
     """
 
     scenario: Scenario
     n_aps: int
     n_stas: int
     ap_spacing_m: float
-    """Cell side: apartment size (residential) or AP grid pitch (enterprise)."""
+    """Cell side = AP grid pitch."""
     ap_placement: ApPlacement
-    """'random_in_cell' (TGax residential) or 'cell_center' (TGax enterprise ceiling grid)."""
+    """'cell_center': APs on the TGax enterprise ceiling grid."""
     ap_height_m: float
     sta_height_m: float
     breakpoint_m: float
     """Path-loss breakpoint distance d_BP."""
     wall_spacing_m: float
-    """Distance between the walls counted in W (apartment or office size)."""
+    """Distance between the walls counted in W (office size)."""
     wall_loss_db: float
     """Loss per wall traversed."""
     shadowing_sigma_db: float

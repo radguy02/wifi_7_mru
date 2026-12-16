@@ -43,11 +43,10 @@ def test_valid_on_random_instances(toy: Toy, scheme: object, seed: int) -> None:
 
 @pytest.mark.parametrize("scheme", SCHEMES, ids=lambda s: s.NAME)
 def test_valid_on_base_instances(scheme: object) -> None:
-    for scenario in ("residential", "enterprise"):
-        cfg = load_config(CONFIGS / f"base_{scenario}.yaml")
-        for i in range(3):
-            prob = build_problem(cfg, i)
-            validate(prob, scheme.allocate(prob, cfg.alloc))  # type: ignore[attr-defined]
+    cfg = load_config(CONFIGS / "base_enterprise.yaml")
+    for i in range(6):
+        prob = build_problem(cfg, i)
+        validate(prob, scheme.allocate(prob, cfg.alloc))  # type: ignore[attr-defined]
 
 
 def test_equal_ap_blocks(toy: Toy) -> None:
