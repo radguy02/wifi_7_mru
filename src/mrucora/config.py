@@ -26,6 +26,7 @@ Scenario = Literal["residential", "enterprise"]
 TrafficModel = Literal["full_buffer", "poisson", "xr"]
 Objective = Literal["sum", "pf", "maxmin"]
 ReuseRate = Literal["conservative", "exact"]
+ApPlacement = Literal["random_in_cell", "cell_center"]
 
 N_MCS = 14
 """802.11be defines MCS 0-13 (BPSK 1/2 up to 4096-QAM 5/6), IEEE Std 802.11be-2024."""
@@ -74,22 +75,40 @@ class PhyCfg:
 
 @dataclass(frozen=True)
 class TopologyCfg:
-    """Deployment: scenario, AP grid, station count and shadowing."""
+    """Deployment and path-loss geometry, after the TGax scenarios (IEEE 802.11-14/0980r16).
+
+    APs sit on a grid of square cells of side ``ap_spacing_m`` on one floor: one row for up to
+    three APs, otherwise two rows (the TGax residential floor has 2 x 10 apartments). Stations are
+    dropped uniformly over the cells that hold an AP and join the strongest AP.
+    """
 
     scenario: Scenario
     n_aps: int
     n_stas: int
     ap_spacing_m: float
+    """Cell side: apartment size (residential) or AP grid pitch (enterprise)."""
+    ap_placement: ApPlacement
+    """'random_in_cell' (TGax residential) or 'cell_center' (TGax enterprise ceiling grid)."""
+    ap_height_m: float
+    sta_height_m: float
+    breakpoint_m: float
+    """Path-loss breakpoint distance d_BP."""
+    wall_spacing_m: float
+    """Distance between the walls counted in W (apartment or office size)."""
+    wall_loss_db: float
+    """Loss per wall traversed."""
     shadowing_sigma_db: float
     pathloss_source: str
-    """Citation for the path-loss model of ``scenario`` (TGax, IEEE 802.11-14/0980)."""
+    """Citation for the path-loss model and these parameters."""
 
     def __post_init__(self) -> None:
         w = "topology"
         _require(self.n_aps >= 1, f"{w}.n_aps", "must be >= 1")
         _require(self.n_stas >= 1, f"{w}.n_stas", "must be >= 1")
-        _require(self.ap_spacing_m > 0, f"{w}.ap_spacing_m", "must be > 0")
-        _require(self.shadowing_sigma_db >= 0, f"{w}.shadowing_sigma_db", "must be >= 0")
+        for name in ("ap_spacing_m", "breakpoint_m", "wall_spacing_m"):
+            _require(getattr(self, name) > 0, f"{w}.{name}", "must be > 0")
+        for name in ("ap_height_m", "sta_height_m", "wall_loss_db", "shadowing_sigma_db"):
+            _require(getattr(self, name) >= 0, f"{w}.{name}", "must be >= 0")
         _require(bool(self.pathloss_source.strip()), f"{w}.pathloss_source", "citation required")
 
 
