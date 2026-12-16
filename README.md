@@ -41,6 +41,7 @@ python tools/summarize_e1_e2.py                                       # tables f
 python tools/ilp_scaling.py                 # -> results/m3_ilp_scaling/scaling.csv
 python tools/heuristic_gap.py               # -> results/m4_gap/gap_eval.csv (seed 2026)
 python tools/heuristic_gap.py --seed 7      # -> results/m4_gap/gap_dev_seed7.csv (development seed)
+python -m mrucora.run --config configs/g3_optimality_n32.yaml --procs 10  # G3 at 32 stations (~30 min)
 ```
 
 The runner refuses to overwrite an existing `results.csv` (pass `--force` or another `--out`). Figures (M8) are
@@ -52,7 +53,7 @@ not built yet.
 src/mrucora/   phy/ (tones, patterns, MCS, channel)  net/ (topology, conflict graph)
                alloc/ (model, ILP, heuristic/, baselines/)  eval/ (metrics, schemes, runner)  run.py (CLI)
 data/patterns/ RU/MRU pattern tables per bandwidth, from IEEE Std 802.11be-2024 Clause 36
-configs/       base_enterprise.yaml + one YAML per experiment (e1_mru_gain, e2_coord_gain)
+configs/       base_enterprise.yaml + one YAML per experiment (e1_mru_gain, e2_coord_gain, g3_optimality_n32)
 tests/         mirrors src/
 tools/         extract_80211be_tables.py (regenerates data/patterns), ilp_scaling.py (G2),
                heuristic_gap.py (G3), summarize_e1_e2.py (E1/E2 tables)
