@@ -6,7 +6,7 @@
 # Enterprise only (residential removed, user decision 2026-12-16). 32 stations (8 per AP; TGax
 # enterprise has far more, ~64 per AP, but one TXOP serves at most one station per RU26) at 160 and
 # 320 MHz (user decision 2026-12-16; 80 MHz dropped: 32 stations nearly fill its 36 RU26s).
-# The first run (16 stations, 80/160/320 MHz) is kept in results/e1_mru_gain.
+# Earlier runs (16 stations, both scenarios) are recorded in PLAN.md M7 Notes.
 extends: base_enterprise.yaml
 name: e1_mru_gain
 topology:

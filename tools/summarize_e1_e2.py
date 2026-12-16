@@ -4,7 +4,7 @@ Means with 95 % confidence intervals (normal approximation, 1.96 standard errors
 paired: every scheme sees the same topologies, so the gain is the mean of per-topology
 differences, and the relative gain is that mean divided by the reference scheme's mean.
 
-    python tools/summarize_e1_e2.py [--e1 results/e1_mru_gain_n32] [--e2 results/e2_coord_gain_n32]
+    python tools/summarize_e1_e2.py [--e1 results/e1_mru_gain] [--e2 results/e2_coord_gain]
 
 Load groups (E1) are relative to the average stations per AP, fixed before the 32-station run:
 light: busiest AP <= 1.25 x average, medium: <= 1.5 x, heavy: above (16 stations: <= 5 / 6 / >= 7;
@@ -104,8 +104,8 @@ def e2(path: Path) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--e1", type=Path, default=ROOT / "results" / "e1_mru_gain_n32")
-    ap.add_argument("--e2", type=Path, default=ROOT / "results" / "e2_coord_gain_n32")
+    ap.add_argument("--e1", type=Path, default=ROOT / "results" / "e1_mru_gain")
+    ap.add_argument("--e2", type=Path, default=ROOT / "results" / "e2_coord_gain")
     args = ap.parse_args()
     e1(args.e1 / "results.csv")
     e2(args.e2 / "results.csv")
