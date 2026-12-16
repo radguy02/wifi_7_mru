@@ -35,6 +35,6 @@ topology:
 traffic:
   model: full_buffer
   txop_ms: 5.484            # research plan, simulation parameters
-  coord_overhead_ms: 0.0    # OPEN: coordination overhead per TXOP not yet chosen
+  coord_overhead_ms: 0.0    # swept 0/0.1/0.2/0.5 ms in E2 (user decision 2026-12-16)
 alloc:
   objective: maxmin         # lead objective, user decision 2026-12-16
