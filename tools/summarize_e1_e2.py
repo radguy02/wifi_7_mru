@@ -4,7 +4,11 @@ Means with 95 % confidence intervals (normal approximation, 1.96 standard errors
 paired: every scheme sees the same topologies, so the gain is the mean of per-topology
 differences, and the relative gain is that mean divided by the reference scheme's mean.
 
-    python tools/summarize_e1_e2.py [--results results]
+    python tools/summarize_e1_e2.py [--e1 results/e1_mru_gain_n32] [--e2 results/e2_coord_gain_n32]
+
+Load groups (E1) are relative to the average stations per AP, fixed before the 32-station run:
+light: busiest AP <= 1.25 x average, medium: <= 1.5 x, heavy: above (16 stations: <= 5 / 6 / >= 7;
+32 stations: <= 10 / 11-12 / >= 13).
 """
 
 from __future__ import annotations
@@ -14,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 METRICS = ["min_mbps", "total_mbps", "mean_mbps", "jain"]
@@ -52,15 +57,19 @@ def per_scheme(df: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def load_group(n: int) -> str:
-    return "light (<=5)" if n <= 5 else "medium (6-7)" if n <= 7 else "heavy (>=8)"
+def load_group(busiest: int, average: float) -> str:
+    """Load group of a topology from its busiest AP relative to the average per AP."""
+    r = busiest / average
+    return "light" if r <= 1.25 else "medium" if r <= 1.5 else "heavy"
 
 
 def e1(path: Path) -> None:
     df = pd.read_csv(path)
     df["scenario"] = df["extends"].map(SCENARIO)
     df["bw"] = df["phy.bandwidth_mhz"]
-    df["load"] = df["max_stas_per_ap"].map(load_group)
+    cfg = yaml.safe_load((path.parent / "points.yaml").read_text())[0]["config"]["topology"]
+    avg = cfg["n_stas"] / cfg["n_aps"]
+    df["load"] = df["max_stas_per_ap"].map(lambda b: load_group(b, avg))
     print("\n### E1: per scheme (mean ± 95% CI over topologies; Mb/s)\n")
     print(per_scheme(df, ["scenario", "bw"]).to_string(index=False))
     for metric in ("min_mbps", "total_mbps"):
@@ -98,10 +107,11 @@ def e2(path: Path) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--results", type=Path, default=ROOT / "results")
+    ap.add_argument("--e1", type=Path, default=ROOT / "results" / "e1_mru_gain_n32")
+    ap.add_argument("--e2", type=Path, default=ROOT / "results" / "e2_coord_gain_n32")
     args = ap.parse_args()
-    e1(args.results / "e1_mru_gain" / "results.csv")
-    e2(args.results / "e2_coord_gain" / "results.csv")
+    e1(args.e1 / "results.csv")
+    e2(args.e2 / "results.csv")
 
 
 if __name__ == "__main__":

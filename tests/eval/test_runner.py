@@ -96,3 +96,6 @@ def test_cli(tmp_path: Path) -> None:
     main(["--config", str(exp), "--out", str(tmp_path / "cli"), "--procs", "1",
           "--topologies", "1"])  # fmt: skip
     assert len(list(csv.DictReader((tmp_path / "cli" / "results.csv").open()))) == 4 * 4
+    with pytest.raises(SystemExit):  # refuses to overwrite existing results
+        main(["--config", str(exp), "--out", str(tmp_path / "cli"), "--procs", "1",
+              "--topologies", "1"])  # fmt: skip

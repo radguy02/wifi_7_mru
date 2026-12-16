@@ -20,8 +20,12 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--out", type=Path, default=None, help="default: results/<config stem>")
     ap.add_argument("--procs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     ap.add_argument("--topologies", type=int, default=None, help="override n_topologies (tests)")
+    ap.add_argument("--force", action="store_true", help="overwrite an existing results.csv")
     args = ap.parse_args(argv)
     out = args.out or Path("results") / args.config.stem
+    if (out / "results.csv").exists() and not args.force:
+        ap.error(f"{out}/results.csv exists; choose another --out (results are never overwritten "
+                 "silently) or pass --force")  # fmt: skip
     run_experiment(args.config, out, procs=args.procs, n_topologies=args.topologies, progress=True)
 
 

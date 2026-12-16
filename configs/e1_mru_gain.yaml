@@ -3,8 +3,13 @@
 # gain from MRUs alone. Load imbalance is the natural one of random drops with strongest-signal
 # association (no hotspot parameter, user decision 2026-12-16): results.csv records the stations of
 # the busiest and quietest AP per topology, and the analysis groups topologies by it.
+# 32 stations (8 per AP, within the TGax residential range of 2-10 per apartment) at 160 and
+# 320 MHz (user decision 2026-12-16; 80 MHz dropped: 32 stations nearly fill its 36 RU26s).
+# The first run (16 stations, 80/160/320 MHz) is kept in results/e1_mru_gain.
 extends: base_residential.yaml
 name: e1_mru_gain
+topology:
+  n_stas: 32
 schemes:
   - mrucora                # MRU-CoRA
   - co_ofdma_no_mru        # same algorithm, single RUs only, no Phase 3
@@ -12,4 +17,4 @@ schemes:
   - mrucora_proportional   # design check: the plan's first proportional band split
 sweep:
   extends: [base_residential.yaml, base_enterprise.yaml]
-  phy.bandwidth_mhz: [80, 160, 320]
+  phy.bandwidth_mhz: [160, 320]

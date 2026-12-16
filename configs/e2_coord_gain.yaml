@@ -1,10 +1,15 @@
 # E2 - Coordination gain and coordination overhead (PLAN M7, RESEARCH_NOTES §12).
-# Base network only (user decision 2026-12-16): 4 APs, 16 stations, 10 m AP spacing, 80 MHz, both
-# scenarios. MRU-CoRA (APs agree on a demand-aware split and reuse where allowed) against schemes
+# Base network (user decisions 2026-12-16): 4 APs, 32 stations, 10 m AP spacing, 160 MHz (with 32
+# stations a fixed 20 MHz share per AP at 80 MHz could not serve the busiest AP), both scenarios.
+# The first run (16 stations, 80 MHz) is kept in results/e2_coord_gain. MRU-CoRA (APs agree on a demand-aware split and reuse where allowed) against schemes
 # without per-TXOP coordination (fixed equal split per AP) and the DQN paper's greedy benchmark.
 # The overhead o is charged to coordinated schemes only: throughput x (T_TXOP - o) / T_TXOP.
 extends: base_residential.yaml
 name: e2_coord_gain
+phy:
+  bandwidth_mhz: 160
+topology:
+  n_stas: 32
 schemes:
   - mrucora           # coordinated, MRUs
   - co_ofdma_no_mru   # coordinated, single RUs (coordination without MRUs)
