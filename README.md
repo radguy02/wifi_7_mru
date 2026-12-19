@@ -86,6 +86,7 @@ Optional checks that are not used in the figures:
 python tools/summarize_e1_e2.py          # E1/E2 summary tables printed to the terminal
 python tools/ilp_scaling.py              # ILP solve times for 2-4 APs and 4-16 devices
 python tools/heuristic_gap.py --seed 7   # MRU-CoRA vs ILP on the development seed
+python -m mrucora.run --config configs/interference.yaml  # APs 10-25 m apart, 32-64 devices (about 90 s)
 ```
 
 ### Where the output goes
@@ -105,18 +106,21 @@ the hardware. Text files can also differ in line endings on Windows.
 
 ## Results
 
-All numbers are for the 4-AP office with 32 devices, averaged over 200 layouts.
+All numbers are for the 4-AP office with 32 devices, averaged over 200 layouts (APs 10 m apart
+unless stated).
 
 | | Result |
 |---|---|
-| **MRUs (E1)** | The slowest device gets 33.5 % more throughput at 160 MHz (28.3 vs 21.2 Mb/s) and 22.5 % more at 320 MHz. It is better in 199/200 and 194/200 layouts. Total throughput rises 15.1 % and 10.8 %. |
-| **Coordination (E2, 160 MHz)** | Compared with a fixed per-AP channel share, the slowest device gets 72.9 % more (better in all 200 layouts), and Jain's fairness index rises from 0.83 to 0.97. Total throughput gains only 2.5 %. |
+| **MRUs (E1)** | The slowest device gets 32.4 % more throughput at 160 MHz (28.4 vs 21.4 Mb/s) and 22.8 % more at 320 MHz. It is better in 199/200 and 197/200 layouts. Total throughput rises 15.0 % and 10.9 %. |
+| **Coordination (E2, 160 MHz)** | Compared with a fixed per-AP channel share, the slowest device gets 73.0 % more (better in all 200 layouts), and Jain's fairness index rises from 0.83 to 0.97. Total throughput gains only 2.5 %. |
 | **Coordination overhead** | The fairness gain holds up to about 2.3 ms of overhead per 5.484 ms transmission. The total-throughput gain is gone at about 0.14 ms. |
-| **Against prior work** | The slowest device gets about a third more than with the greedy coordinated method of earlier research (28.3 vs 21.4 Mb/s). |
-| **Optimality** | MRU-CoRA reaches the proven optimum in every tested case: 480 networks with up to 16 devices, and 400 with 32. It takes about 40-110 ms, against about 7-55 s for the ILP. Without MRUs, the same method reaches the optimum in about 1 % of the 32-device cases. |
+| **Against prior work** | The slowest device gets 32.4 % more than with the greedy coordinated method of earlier research (28.4 vs 21.4 Mb/s). |
+| **Optimality** | Where devices of different APs cannot share tones (804 of 880 tested networks), MRU-CoRA reaches the proven optimum every time. Where they can, the ILP only gives an upper bound; MRU-CoRA delivers at least as much as the ILP's own allocation in all 76 such networks. It takes about 40-120 ms, against about 7-56 s for the ILP. Without MRUs, the same method reaches the optimum in about 1 % of the 32-device cases. |
+| **APs farther apart (15-25 m)** | Devices of different APs can now share tones. Planning that sharing with its real interference raises the slowest device by 8-21 % over not sharing (32-48 devices) and by up to 56 % at 64 devices, 25 m; it is never worse in any layout. Planning it without interference loses 60-75 %. |
 
 Limits:
 - one office scenario;
 - devices always have data waiting (full buffer);
 - no latency or mobility;
-- "optimal" means optimal for this model.
+- "optimal" means optimal for this model;
+- multi-AP coordination is not part of Wi-Fi 7 (it is planned for Wi-Fi 8), and its overhead is swept, not derived.

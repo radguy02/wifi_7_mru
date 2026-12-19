@@ -1,11 +1,11 @@
 Bandwidth (MHz),Scheme,Worst station mean (Mb/s),Worst station 95% CI (+/- Mb/s),Total mean (Mb/s),Total 95% CI (+/- Mb/s),Jain index (mean)
-160,MRU-CoRA,28.3,0.2,1088,4,0.973
-160,MRU-CoRA w/o Phase 3,28.0,0.3,1047,5,0.990
+160,MRU-CoRA,28.4,0.2,1088,4,0.973
+160,MRU-CoRA w/o Phase 3,28.4,0.2,1048,5,0.990
 160,Proportional split,18.5,0.3,1063,8,0.885
-160,Co-OFDMA w/o MRU,21.2,0.3,946,11,0.977
-320,MRU-CoRA,47.7,0.7,2093,12,0.979
-320,MRU-CoRA w/o Phase 3,47.5,0.7,1790,21,0.989
+160,Co-OFDMA w/o MRU,21.4,0.3,946,11,0.978
+320,MRU-CoRA,47.9,0.6,2094,12,0.979
+320,MRU-CoRA w/o Phase 3,47.9,0.6,1782,20,0.990
 320,Proportional split,35.9,0.7,2056,12,0.941
-320,Co-OFDMA w/o MRU,38.9,0.5,1889,9,0.973
+320,Co-OFDMA w/o MRU,39.0,0.5,1888,9,0.973
 
-"Note: MRU-CoRA w/o Phase 3 and Proportional split are design checks of MRU-CoRA. Worst-station gain of MRU-CoRA over Co-OFDMA w/o MRU, paired over topologies: 160 MHz: +33.5% (better in 199/200); 320 MHz: +22.5% (better in 194/200). Throughputs in Mb/s, mean +/- 95% CI over 200 topologies; Jain: mean index."
+"Note: MRU-CoRA w/o Phase 3 and Proportional split are design checks of MRU-CoRA. Worst-station gain of MRU-CoRA over Co-OFDMA w/o MRU, paired over topologies: 160 MHz: +32.4% (better in 199/200); 320 MHz: +22.8% (better in 197/200). Throughputs in Mb/s, mean +/- 95% CI over 200 topologies; Jain: mean index."
