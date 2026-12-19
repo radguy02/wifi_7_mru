@@ -7,13 +7,15 @@ Inputs (all under ``--results``, written by ``mrucora.run`` and ``tools/``):
     e2_coord_gain/        results.csv, points.yaml        E2 figure, E2 table, parameter table
     m4_gap/gap_eval.csv                                   optimality table, N <= 16
     g3_optimality_n32/    results.csv, timing.csv         optimality table, N = 32
+    interference/         results.csv, points.yaml        interference figure and table
 
 Every number comes from these files (CLAUDE.md: plots read CSVs). The one exception is the layout
 figure, which draws topology 0 of the E1 configuration (stored in points.yaml) with the topology
 model itself, since station positions are not a result.
 
 Outputs: fig_*.pdf (vector, fonts embedded as TrueType for IEEE PDF eXpress) and fig_*.png
-(300 dpi) at IEEE single-column width (3.5 in), tab_*.tex (LaTeX; needs the ``booktabs`` and
+(300 dpi) at IEEE single-column width (3.5 in; the interference figure spans both columns,
+7.16 in), tab_*.tex (LaTeX; needs the ``booktabs`` and
 ``array`` packages) and, for reading without LaTeX, tab_*.csv with the same numbers (plain ASCII;
 mean and 95 % CI half-width in separate columns; the table's footnote as the last row).
 Re-running on the same inputs gives byte-identical files (no timestamps in the PDF/PNG metadata).
@@ -21,6 +23,8 @@ Re-running on the same inputs gives byte-identical files (no timestamps in the P
 Style: one fixed colour and marker per scheme in every figure (colours: the first five slots of
 a categorical palette validated for colour-vision deficiency on white; markers give every line a
 second, colour-free identity for grayscale print), hairline grid, values also in the tables.
+MRU-CoRA's sharing ablations keep MRU-CoRA's colour and differ by line style and marker: they are
+the same algorithm, so they get no hue of their own.
 """
 
 from __future__ import annotations
@@ -52,6 +56,9 @@ from mrucora.net.topology import build_topology
 COLUMN_IN = 3.5
 """IEEE single-column width (inches)."""
 
+TEXT_IN = 7.16
+"""IEEE two-column (text) width (inches)."""
+
 INK = "#191919"
 INK_2 = "#666666"
 GRID = "#e7e7e7"
@@ -67,6 +74,8 @@ NAMES = {
     "mrucora_no_phase3": "MRU-CoRA w/o Phase 3",
     "mrucora_proportional": "Proportional split",
     "proportional_split": "Proportional split",
+    "mrucora_no_reuse": "MRU-CoRA, no sharing",
+    "mrucora_naive_reuse": "MRU-CoRA, naive sharing",
 }
 """Display name of each scheme (figures and tables)."""
 
@@ -76,6 +85,8 @@ COLORS = {
     "per_ap_mru": "#00b894",
     "equal_split": "#f2a600",
     "greedy": "#ee7fac",
+    "mrucora_no_reuse": "#257de0",
+    "mrucora_naive_reuse": "#257de0",
 }
 """Fixed colour per scheme, in categorical slot order (validated: no CVD or contrast check fails;
 the four lighter hues are below 3:1 on white, so every line also carries a marker)."""
@@ -86,10 +97,20 @@ MARKERS = {
     "per_ap_mru": "^",
     "equal_split": "D",
     "greedy": "v",
+    "mrucora_no_reuse": "o",
+    "mrucora_naive_reuse": "x",
 }
+
+LINESTYLES: dict[str, Any] = {
+    "mrucora_no_reuse": (0, (4, 1.5)),
+    "mrucora_naive_reuse": (0, (1, 1.2)),
+}
+"""Line style of MRU-CoRA's sharing ablations (every other scheme: solid)."""
 
 E1_SCHEMES = ("mrucora", "co_ofdma_no_mru")
 E2_SCHEMES = ("mrucora", "co_ofdma_no_mru", "per_ap_mru", "equal_split", "greedy")
+INTERFERENCE_SCHEMES = ("mrucora", "mrucora_no_reuse", "mrucora_naive_reuse", "co_ofdma_no_mru",
+                        "per_ap_mru", "greedy", "equal_split")  # fmt: skip
 
 RC: dict[Any, Any] = {  # keys: matplotlib rcParams names
     "font.family": "DejaVu Sans",  # ships with matplotlib: identical output on every machine
@@ -135,6 +156,18 @@ def _save(fig: Figure, out: Path, stem: str) -> list[Path]:
     fig.savefig(png, dpi=300, metadata={"Software": None})
     plt.close(fig)
     return [pdf, png]
+
+
+def _line_style(s: str) -> dict[str, Any]:
+    """Colour, marker and line style of scheme ``s`` for line plots."""
+    kw: dict[str, Any] = {"color": COLORS[s], "marker": MARKERS[s],
+                          "linestyle": LINESTYLES.get(s, "-"), "markeredgecolor": "white",
+                          "markeredgewidth": 0.6}  # fmt: skip
+    if s == "mrucora_no_reuse":  # hollow marker
+        kw.update(markerfacecolor="white", markeredgecolor=COLORS[s], markeredgewidth=0.9)
+    elif MARKERS[s] == "x":  # a line marker has no face: draw its edge in the line colour
+        kw.update(markeredgecolor=COLORS[s], markeredgewidth=1.0)
+    return kw
 
 
 def _panel_label(ax: Axes, text: str) -> None:
@@ -290,6 +323,43 @@ def fig_e2_overhead(e2_dir: Path, out: Path) -> list[Path]:
         return _save(fig, out, "fig_e2_overhead")
 
 
+_N_KEY, _D_KEY = "topology.n_stas", "topology.ap_spacing_m"
+
+
+def fig_interference(inter_dir: Path, out: Path) -> list[Path]:
+    """Interference scenario: worst-station throughput versus AP spacing, one panel per number of
+    stations (95 % CI)."""
+    df = _results(inter_dir)
+    loads = sorted(df[_N_KEY].unique())
+    spacings = sorted(df[_D_KEY].unique())
+    schemes = [s for s in INTERFERENCE_SCHEMES if s in set(df.scheme)]
+    with plt.rc_context(RC):
+        fig, axes = plt.subplots(1, len(loads), figsize=(TEXT_IN, 2.4))
+        for i, (ax, n) in enumerate(zip(np.atleast_1d(axes), loads, strict=True)):
+            for s in schemes:
+                stats = [mean_ci(df[(df[_N_KEY] == n) & (df[_D_KEY] == d) & (df.scheme == s)]
+                                 .min_mbps) for d in spacings]  # fmt: skip
+                ax.errorbar(spacings, [m for m, _ in stats], yerr=[h for _, h in stats],
+                            label=NAMES[s], elinewidth=0.6, capsize=1.5, capthick=0.6,
+                            **_line_style(s))  # fmt: skip
+            ax.set_xticks(spacings, [f"{d:g}" for d in spacings])
+            ax.set_ylim(bottom=0)
+            _panel_label(ax, f"({'abcdefgh'[i]}) {n} stations")
+        np.atleast_1d(axes)[0].set_ylabel("Worst-station throughput (Mb/s)")
+        fig.supxlabel("AP spacing (m)", fontsize=8, y=0.02)
+        handles, labels = np.atleast_1d(axes)[0].get_legend_handles_labels()
+        ncol = 4  # matplotlib fills legend columns first: reorder so that rows read in order
+        rows = -(-len(handles) // ncol)
+        order = [
+            r * ncol + c for c in range(ncol) for r in range(rows) if r * ncol + c < len(handles)
+        ]
+        handles, labels = [handles[k] for k in order], [labels[k] for k in order]
+        fig.legend(handles, labels, loc="upper center", ncol=ncol, bbox_to_anchor=(0.5, 1.0),
+                   columnspacing=1.6, handlelength=2.4)  # fmt: skip
+        fig.tight_layout(pad=0.3, rect=(0, 0.05, 1, 0.83), w_pad=1.5)
+        return _save(fig, out, "fig_interference")
+
+
 # --- Tables -------------------------------------------------------------------------------------
 
 
@@ -351,8 +421,8 @@ def _csv(path: Path, header: Sequence[str], rows: Sequence[Sequence[str]], note:
     return path
 
 
-def tab_params(e1_dir: Path, e2_dir: Path, out: Path) -> Path:
-    """Simulation parameters, read from the configurations stored with the E1/E2 results."""
+def tab_params(e1_dir: Path, e2_dir: Path, out: Path, inter_dir: Path | None = None) -> Path:
+    """Simulation parameters, read from the configurations stored with the results."""
     e1 = [p["config"] for p in _points(e1_dir)]
     e2 = [p["config"] for p in _points(e2_dir)]
     c = e1[0]
@@ -376,6 +446,7 @@ def tab_params(e1_dir: Path, e2_dir: Path, out: Path) -> Path:
         ("RU/MRU set", "all OFDMA RUs and MRUs of IEEE 802.11be-2024 Clause 36"),
         ("Traffic, TXOP", f"full buffer, TXOP {tr['txop_ms']:g}\\,ms"),
         ("Coord. overhead", f"{oh_e2}\\,ms per TXOP (E2), coordinated schemes only"),
+        *_interference_params(inter_dir),
         ("Objective", "max-min throughput"),
         ("Topologies", f"{c['n_topologies']} per point, seed {c['seed']}, "
                        "95\\% confidence intervals"),
@@ -469,6 +540,72 @@ def tab_optimality(gap_csv: Path, n32_dir: Path, out: Path) -> Path:
                   "@{}l" + "rrr" * (1 + len(bws)) + "@{}", head, rows, note, wide=True)  # fmt: skip
 
 
+def _interference_params(inter_dir: Path | None) -> list[tuple[str, str]]:
+    """The interference scenario's row of the parameter table (none without its results)."""
+    if inter_dir is None:
+        return []
+    cfgs = [p["config"] for p in _points(inter_dir)]
+    spacings = "/".join(f"{d:g}" for d in sorted({c["topology"]["ap_spacing_m"] for c in cfgs}))
+    loads = "/".join(str(n) for n in sorted({c["topology"]["n_stas"] for c in cfgs}))
+    bw = cfgs[0]["phy"]["bandwidth_mhz"]
+    return [
+        (
+            "Interference scen.",
+            f"AP spacing {spacings}\\,m, {loads} stations, {bw}\\,MHz, no coordination overhead",
+        )
+    ]
+
+
+def tab_interference(inter_dir: Path, out: Path) -> Path:
+    """Interference scenario: mean worst-station throughput per scheme and point, the paired gain
+    of interference-aware sharing over no sharing, and the stations per-AP MRU leaves unserved."""
+    df = _results(inter_dir)
+    cfg = _points(inter_dir)[0]["config"]
+    loads = sorted(df[_N_KEY].unique())
+    spacings = sorted(df[_D_KEY].unique())
+    schemes = [s for s in INTERFERENCE_SCHEMES if s in set(df.scheme)]
+    short = {"mrucora": "MRU-CoRA", "mrucora_no_reuse": "No sharing",
+             "mrucora_naive_reuse": "Naive sharing", "co_ofdma_no_mru": "w/o MRU",
+             "per_ap_mru": "Per-AP", "greedy": "Greedy", "equal_split": "Equal"}  # fmt: skip
+    rows, csv_rows = [], []
+    half = 0.0
+    for n in loads:
+        for d in spacings:
+            sub = df[(df[_N_KEY] == n) & (df[_D_KEY] == d)]
+            cells = []
+            for s in schemes:
+                m, h = mean_ci(sub[sub.scheme == s].min_mbps)
+                half = max(half, h)
+                cells.append(f"{m:.1f}")
+            w = sub.pivot_table(index="index", columns="scheme", values="min_mbps")
+            g = paired_gain(w["mrucora"], w["mrucora_no_reuse"])
+            per_ap = sub[sub.scheme == "per_ap_mru"]
+            unserved = float((n - per_ap.n_served).mean())
+            rows.append([str(n), f"{d:g}", *cells, f"{g.rel_pct:+.1f}\\% ({g.worse})",
+                         f"{unserved:.2f}"])  # fmt: skip
+            csv_rows.append([str(n), f"{d:g}", *cells, f"{g.rel_pct:+.1f}", str(g.worse),
+                             f"{unserved:.2f}"])  # fmt: skip
+    n_topo = int(cfg["n_topologies"])
+    note = (f"Worst-station throughput in Mb/s, mean over {n_topo} topologies per point (95\\% CI "
+            f"half-width at most {half:.1f}\\,Mb/s); {cfg['phy']['bandwidth_mhz']}\\,MHz, "
+            f"{cfg['topology']['n_aps']} APs, no coordination overhead. Naive sharing: shared "
+            f"units planned without the sharers' interference (MRU-CoRA's first version). Gain: "
+            f"MRU-CoRA over MRU-CoRA without sharing, paired over topologies; in brackets the "
+            f"topologies where it is lower. Unserved: stations per topology that per-AP MRU "
+            f"leaves without any unit (mean); an unserved station counts as 0.")  # fmt: skip
+    head = ["Stations & Spacing (m) & " + " & ".join(short[s] for s in schemes)
+            + " & Gain (lower) & Unserved \\\\"]  # fmt: skip
+    csv_head = ["Stations", "AP spacing (m)",
+                *(f"{NAMES[s]}: worst station mean (Mb/s)" for s in schemes),
+                "Sharing gain over no sharing (%)", "Topologies where sharing is lower",
+                "Per-AP MRU unserved stations (mean)"]  # fmt: skip
+    _csv(out / "tab_interference.csv", csv_head, csv_rows, note)
+    return _table(out / "tab_interference.tex",
+                  "Interference scenario: worst-station throughput as the APs move apart.",
+                  "tab:interference", "@{}rr" + "r" * len(schemes) + "rr@{}", head, rows, note,
+                  wide=True, colsep_pt=4)  # fmt: skip
+
+
 _CSV_METRICS = (
     "Worst station mean (Mb/s)",
     "Worst station 95% CI (+/- Mb/s)",
@@ -553,17 +690,20 @@ def tab_e2(e2_dir: Path, out: Path) -> Path:
 def make_all(results: Path, out: Path) -> list[Path]:
     """Every paper figure and table from ``results``; returns the files written."""
     e1, e2 = results / "e1_mru_gain", results / "e2_coord_gain"
+    inter = results / "interference"
     files = [
         *fig_layout(e1, out),
         *fig_e1_bars(e1, out),
         *fig_e1_cdf(e1, out),
         *fig_e2_overhead(e2, out),
+        *fig_interference(inter, out),
     ]
     for tex in (
-        tab_params(e1, e2, out),
+        tab_params(e1, e2, out, inter),
         tab_optimality(results / "m4_gap" / "gap_eval.csv", results / "g3_optimality_n32", out),
         tab_e1(e1, out),
         tab_e2(e2, out),
+        tab_interference(inter, out),
     ):
         files += [tex, tex.with_suffix(".csv")]
     return files

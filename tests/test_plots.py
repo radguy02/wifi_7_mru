@@ -87,6 +87,26 @@ def results(tmp_path: Path) -> Path:
                 big.append({"phy.bandwidth_mhz": bw, "index": i, "scheme": s, "status": status,
                             "plan_min_mbps": v, "min_mbps": v})  # fmt: skip
                 timing.append({"phy.bandwidth_mhz": bw, "index": i, "scheme": s, "time_ms": t})
+    # Interference: 2 loads x 2 spacings x 2 topologies. At 20 m sharing helps (12 vs 10 and 10
+    # vs 10), naive sharing collapses; per-AP MRU leaves 1 station unserved in one topology.
+    inter = []
+    for n in (32, 48):
+        for d in (10.0, 20.0):
+            for i in range(2):
+                vals = {"mrucora": 10.0, "mrucora_no_reuse": 10.0, "mrucora_naive_reuse": 10.0,
+                        "co_ofdma_no_mru": 8.0, "per_ap_mru": 6.0, "greedy": 7.0,
+                        "equal_split": 4.0}  # fmt: skip
+                if d == 20.0:
+                    vals.update(mrucora=12.0 if i == 0 else 10.0, mrucora_naive_reuse=3.0)
+                for s, v in vals.items():
+                    served = n - 1 if (s == "per_ap_mru" and i == 0) else n
+                    inter.append({"topology.ap_spacing_m": d, "topology.n_stas": n, "index": i,
+                                  "scheme": s, "min_mbps": v, "n_served": served})  # fmt: skip
+    _write(r / "interference", inter,
+           [{"point": {"topology.ap_spacing_m": d, "topology.n_stas": n},
+             "config": _cfg(**{"topology.ap_spacing_m": d, "topology.n_stas": n,
+                               "phy.bandwidth_mhz": 160})}
+            for d in (10.0, 20.0) for n in (32, 48)])  # fmt: skip
     (r / "g3_optimality_n32").mkdir(parents=True)
     pd.DataFrame(big).to_csv(r / "g3_optimality_n32" / "results.csv", index=False)
     pd.DataFrame(timing).to_csv(r / "g3_optimality_n32" / "timing.csv", index=False)
@@ -107,8 +127,11 @@ def test_make_all_writes_every_file(results: Path, tmp_path: Path) -> None:
     assert names == sorted([
         "fig_layout.pdf", "fig_layout.png", "fig_e1_mru_gain.pdf", "fig_e1_mru_gain.png",
         "fig_e1_cdf.pdf", "fig_e1_cdf.png", "fig_e2_overhead.pdf", "fig_e2_overhead.png",
+        "fig_interference.pdf", "fig_interference.png",
         "tab_params.tex", "tab_optimality.tex", "tab_e1.tex", "tab_e2.tex",
-        "tab_params.csv", "tab_optimality.csv", "tab_e1.csv", "tab_e2.csv"])  # fmt: skip
+        "tab_interference.tex",
+        "tab_params.csv", "tab_optimality.csv", "tab_e1.csv", "tab_e2.csv",
+        "tab_interference.csv"])  # fmt: skip
     assert all(f.stat().st_size > 0 for f in files)
 
 
@@ -144,10 +167,27 @@ def test_tables_hold_the_numbers_of_the_csvs(results: Path, tmp_path: Path) -> N
     assert "Stations & 8, uniform" in params
 
 
+def test_interference_table(results: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    tex = plots.tab_interference(results / "interference", out).read_text()
+    # 20 m: MRU-CoRA 11 vs no sharing 10 -> +10.0 %, lower in 0 topologies; unserved (1 + 0) / 2
+    assert "32 & 20 & 11.0 & 10.0 & 3.0 & 8.0 & 6.0 & 7.0 & 4.0 & +10.0\\% (0) & 0.50" in tex
+    assert "48 & 10 & 10.0 & 10.0 & 10.0 & 8.0 & 6.0 & 7.0 & 4.0 & +0.0\\% (0) & 0.50" in tex
+    assert "\\begin{table*}" in tex
+    csv = pd.read_csv(out / "tab_interference.csv", nrows=4)
+    row = csv[(csv.Stations == 32) & (csv["AP spacing (m)"] == 20)].iloc[0]
+    assert row["MRU-CoRA: worst station mean (Mb/s)"] == 11.0
+    assert row["Sharing gain over no sharing (%)"] == 10.0
+    assert row["Per-AP MRU unserved stations (mean)"] == 0.5
+    params = plots.tab_params(results / "e1_mru_gain", results / "e2_coord_gain", out,
+                              results / "interference").read_text()  # fmt: skip
+    assert "AP spacing 10/20\\,m, 32/48 stations, 160\\,MHz" in params
+
+
 def test_csv_copies_hold_the_same_numbers(results: Path, tmp_path: Path) -> None:
     out = tmp_path / "out"
     plots.make_all(results, out)
-    for name in ("tab_params", "tab_optimality", "tab_e1", "tab_e2"):
+    for name in ("tab_params", "tab_optimality", "tab_e1", "tab_e2", "tab_interference"):
         text = (out / f"{name}.csv").read_text(encoding="ascii")
         assert "\\" not in text and "$" not in text, name  # no LaTeX left
     e1 = pd.read_csv(out / "tab_e1.csv", nrows=8)

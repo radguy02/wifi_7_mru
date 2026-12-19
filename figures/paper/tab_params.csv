@@ -12,5 +12,6 @@ Symbol,12.8 us + 0.8 us guard interval
 RU/MRU set,all OFDMA RUs and MRUs of IEEE 802.11be-2024 Clause 36
 "Traffic, TXOP","full buffer, TXOP 5.484 ms"
 Coord. overhead,"0/0.1/0.2/0.5 ms per TXOP (E2), coordinated schemes only"
+Interference scen.,"AP spacing 10/15/20/25 m, 32/48/64 stations, 160 MHz, no coordination overhead"
 Objective,max-min throughput
 Topologies,"200 per point, seed 2026, 95% confidence intervals"

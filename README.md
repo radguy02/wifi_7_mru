@@ -74,6 +74,7 @@ python -m mrucora.run --config configs/e1_mru_gain.yaml        # E1: gain from M
 python -m mrucora.run --config configs/e2_coord_gain.yaml      # E2: gain from coordination (about 10 s)
 python tools/heuristic_gap.py                                  # MRU-CoRA vs ILP, up to 16 devices (about 20 s)
 python -m mrucora.run --config configs/g3_optimality_n32.yaml  # MRU-CoRA vs ILP, 32 devices (about 35 min)
+python -m mrucora.run --config configs/interference.yaml       # APs 10-25 m apart, 32-64 devices (about 90 s)
 python -m mrucora.plots                                        # figures and tables
 ```
 
@@ -86,7 +87,6 @@ Optional checks that are not used in the figures:
 python tools/summarize_e1_e2.py          # E1/E2 summary tables printed to the terminal
 python tools/ilp_scaling.py              # ILP solve times for 2-4 APs and 4-16 devices
 python tools/heuristic_gap.py --seed 7   # MRU-CoRA vs ILP on the development seed
-python -m mrucora.run --config configs/interference.yaml  # APs 10-25 m apart, 32-64 devices (about 90 s)
 ```
 
 ### Where the output goes

@@ -25,6 +25,7 @@ experiment() {  # $1 = config stem; output in results/$1
 experiment e1_mru_gain        # E1: gain from MRUs
 experiment e2_coord_gain      # E2: gain from coordination, overhead sweep
 experiment g3_optimality_n32  # MRU-CoRA vs ILP on the E1/E2 networks (slow)
+experiment interference       # APs 10-25 m apart, 32/48/64 stations (about 90 s)
 
 if [[ -f results/m4_gap/gap_eval.csv ]]; then  # MRU-CoRA vs ILP, N <= 16
     echo "results/m4_gap/gap_eval.csv exists, skipped"
