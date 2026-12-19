@@ -12,6 +12,12 @@ Which merge is applied:
   max-min only the worst stations matter, so leftovers go to them first.
 Every merge raises one station's rate and leaves all others unchanged, so no objective ever
 decreases. Repeats until no merge has a positive gain.
+
+Reuse-aware (``reuse_aware=True``, the default): a leftover RU must be used by no other station at
+all, so a merge never creates new sharing, and rates count the interference of the APs already
+sharing the station's pattern (``ReuseRates``); the merged pattern keeps exactly those
+interferers. ``reuse_aware=False`` is the first version described above (naive reuse ablation).
+Without reuse both give the same result.
 """
 
 from __future__ import annotations
@@ -20,7 +26,8 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from mrucora.alloc.model import ObjectiveKind, Problem
+from mrucora.alloc.heuristic.common import ReuseRates
+from mrucora.alloc.model import ObjectiveKind, Problem, interferer_aps
 
 GAIN_TOL_BPS = 1e-9
 
@@ -31,6 +38,7 @@ def merge_leftovers(
     stations: Sequence[int],
     kind: ObjectiveKind,
     within: frozenset[int] | None = None,
+    reuse_aware: bool = True,
 ) -> tuple[dict[int, int], int]:
     """Phase 3; returns (new {station: pattern id}, number of merges applied).
 
@@ -44,17 +52,26 @@ def merge_leftovers(
     rus = [p for p in patterns if p.kind == "RU" and (within is None or p.units <= within)]
     assign = dict(assign)
     merges = 0
+    rr = ReuseRates(problem)
+
+    def sharers(n: int) -> frozenset[int]:
+        """APs transmitting on n's units (only counted when planning reuse-aware)."""
+        return interferer_aps(problem, assign, n) if reuse_aware and n in assign else frozenset()
+
+    def rate_on(n: int, k: int, aps: frozenset[int]) -> float:
+        return rr.rate(n, patterns[k].data_tones, aps) if aps else float(eff[n, k])
 
     def rate(n: int) -> float:
-        return float(eff[n, assign[n]]) if n in assign else 0.0
+        return rate_on(n, assign[n], sharers(n)) if n in assign else 0.0
 
     def best_move(n: int) -> tuple[float, int] | None:
         """(gain in b/s, new pattern id) of the best merge for station n."""
         own = patterns[assign[n]].units if n in assign else frozenset()
         blocked: set[int] = set()
         for j, k in assign.items():
-            if j != n and (assoc[j] == assoc[n] or conflict.has_edge(n, j)):
+            if j != n and (reuse_aware or assoc[j] == assoc[n] or conflict.has_edge(n, j)):
                 blocked |= patterns[k].units
+        aps = sharers(n)
         best: tuple[float, int] | None = None
         for r in rus:
             if not r.units.isdisjoint(blocked) or not r.units.isdisjoint(own):
@@ -62,7 +79,7 @@ def merge_leftovers(
             new = patterns.is_valid_union(patterns[assign[n]], r) if n in assign else r
             if new is None:
                 continue
-            gain = float(eff[n, new.id]) - rate(n)
+            gain = rate_on(n, new.id, aps) - rate(n)
             if gain > GAIN_TOL_BPS and (best is None or gain > best[0]):
                 best = (gain, new.id)
         return best

@@ -59,6 +59,13 @@ SCHEMES: dict[str, Scheme] = {
             True,
             "ablation: plan's first proportional band split",
         ),
+        Scheme(
+            "mrucora_naive_reuse",
+            _heur(reuse="naive"),
+            True,
+            "ablation: shared tones planned with interference-free rates",
+        ),
+        Scheme("mrucora_no_reuse", _heur(reuse="off"), True, "ablation: no tone sharing"),
         Scheme(no_mru.NAME, _baseline(no_mru), no_mru.COORDINATED, "Co-OFDMA without MRU"),
         Scheme(
             per_ap_mru.NAME,

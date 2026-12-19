@@ -12,8 +12,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Literal
 
 import networkx as nx
@@ -71,6 +72,17 @@ class Problem:
     def plan_rate_bps(self) -> FloatArray:
         """Rate r_{n,k} used by the formulation and the allocators (see ``rate_reuse_bps``)."""
         return self.rate_reuse_bps
+
+    @cached_property
+    def rx_mw(self) -> FloatArray:
+        """Power each station receives from each AP (mW), shape (M, N)."""
+        out: FloatArray = dbm_to_mw(self.phy.ap_tx_power_dbm + self.topology.gain_db)
+        return out
+
+    @cached_property
+    def noise_mw(self) -> float:
+        """Noise power over the channel (mW)."""
+        return float(dbm_to_mw(channel_noise_dbm(self.phy)))
 
     @property
     def effective_rate_bps(self) -> FloatArray:
@@ -239,6 +251,25 @@ def objective(problem: Problem, alloc: Allocation, kind: ObjectiveKind) -> float
     return float(np.dot(weights, rates))
 
 
+def sinr_db_with(problem: Problem, n: int, interferers: Iterable[int]) -> float:
+    """SINR of station n when the APs ``interferers`` transmit on its units."""
+    rx = problem.rx_mw
+    own = int(problem.topology.assoc[n])
+    interference = sum(rx[m, n] for m in sorted(set(interferers)))
+    return float(10 * np.log10(rx[own, n] / (problem.noise_mw + interference)))
+
+
+def interferer_aps(problem: Problem, assign: Mapping[int, int], n: int) -> frozenset[int]:
+    """APs other than n's own that serve a station on any of n's units under ``assign``."""
+    assoc = problem.topology.assoc
+    units = problem.patterns[assign[n]].units
+    return frozenset(
+        int(assoc[j])
+        for j, k in assign.items()
+        if assoc[j] != assoc[n] and not units.isdisjoint(problem.patterns[k].units)
+    )
+
+
 def realized_rates_bps(problem: Problem, alloc: Allocation) -> FloatArray:
     """Rate each station really gets: its SINR counts every other AP that uses any of its units.
 
@@ -246,20 +277,10 @@ def realized_rates_bps(problem: Problem, alloc: Allocation) -> FloatArray:
     backlog. Assumes C1 holds.
     """
     phy = problem.phy
-    topo = problem.topology
-    rx_mw = dbm_to_mw(phy.ap_tx_power_dbm + topo.gain_db)  # (M, N)
-    noise_mw = float(dbm_to_mw(channel_noise_dbm(phy)))
     assign = alloc.assign
-    units = {n: problem.patterns[k].units for n, k in assign.items()}
     rates = np.zeros(problem.n_stas)
     for n, k in assign.items():
-        own = int(topo.assoc[n])
-        interferers = {
-            int(topo.assoc[j])
-            for j in assign
-            if topo.assoc[j] != own and not units[n].isdisjoint(units[j])
-        }
-        sinr = 10 * np.log10(rx_mw[own, n] / (noise_mw + sum(rx_mw[m, n] for m in interferers)))
+        sinr = sinr_db_with(problem, n, interferer_aps(problem, assign, n))
         per_tone = rate_per_data_tone_bps(np.array([sinr]), phy.mcs_min_sinr_db, phy.nss)[0]
         rates[n] = min(per_tone * problem.patterns[k].data_tones,
                        problem.backlog_bits[n] / problem.txop_s)  # fmt: skip

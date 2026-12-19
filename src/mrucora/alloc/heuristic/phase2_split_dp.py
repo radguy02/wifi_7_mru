@@ -35,6 +35,17 @@ block edges (median max-min gap to the ILP 40 %
 enterprise; 33 % in the since-removed residential scenario), which is why
 ``packed`` replaced it. ``packed`` was then developed on seed 7 only.
 
+Reuse-aware planning (``reuse_aware=True``, the default; RESEARCH_NOTES §14). A reuse group shares
+one pattern, so for target t each member's requirement is computed with the other members' APs
+transmitting on its units (``ReuseRates``), and the group's piece is the largest of these. If
+sharing needs at least as many data tones as serving members on their own pieces, members are taken
+out one at a time (the one whose removal saves most) and get their own pieces. Pieces of different
+groups never overlap, so a station's realized interferers are exactly its group's other APs: the
+planned rate is the rate it gets. ``reuse_aware=False`` plans shared pieces with interference-free
+rates (the first version, kept as the "naive reuse" ablation); it overstated the worst station's
+rate several-fold wherever reuse happens. With no reuse groups (every class one station), both
+settings give identical allocations.
+
 Station matching inside a (class, AP): maxmin uses the bisection's own matching (j-th largest
 requirement -> j-th largest RU of the class, a bottleneck assignment); sum / pf use the Hungarian
 method (scipy ``linear_sum_assignment``) maximising sum_n w_n r~_n over the class's RUs.
@@ -50,6 +61,7 @@ from typing import Literal
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
+from mrucora.alloc.heuristic.common import ReuseRates
 from mrucora.alloc.model import ObjectiveKind, Problem
 from mrucora.phy.patterns import Pattern
 
@@ -186,6 +198,7 @@ def packed_split(
     kind: ObjectiveKind,
     mru: bool = True,
     within: Block | None = None,
+    reuse_aware: bool = True,
 ) -> tuple[dict[int, int], list[Block]]:
     """Packed Phase 2 (see module docstring); returns ({station: pattern id}, units per class).
 
@@ -208,6 +221,51 @@ def packed_split(
         for cls in classes
     ]
 
+    # Classes with at most one station per AP are reuse groups (one shared pattern each).
+    simple = [all(len(sts) <= 1 for sts in aps) for aps in groups]
+    rr = ReuseRates(problem)
+    inf = float("inf")
+
+    def fit(n: int, t: float, aps: frozenset[int]) -> int | None:
+        """Fewest data tones giving station n at least t with the APs ``aps`` on its units."""
+        if not aps:
+            return next((s for s in sizes if eff[n, rep[s]] >= t), None)
+        return next((s for s in sizes if rr.rate(n, s, aps) >= t), None)
+
+    def share_plan(t: float, members: list[int]) -> list[tuple[int, list[int]]] | None:
+        """Pieces (data tones, stations) for one reuse group at target t, or None."""
+        alone_size: dict[int, int] = {}
+        for n in members:
+            f = fit(n, t, frozenset())
+            if f is None:
+                return None
+            alone_size[n] = f
+
+        def shared(g: list[int]) -> float:
+            if len(g) == 1:
+                return alone_size[g[0]]
+            aps_g = frozenset(int(assoc[x]) for x in g)
+            out = 0
+            for n in g:
+                f = fit(n, t, aps_g - {int(assoc[n])})
+                if f is None:
+                    return inf
+                out = max(out, f)
+            return out
+
+        group, alone = list(members), []
+        cur = shared(group) if group else inf
+        while len(group) > 1:
+            # Splitting a member off costs its own piece; ties split (sharing must save tones).
+            cost, m = min((shared([x for x in group if x != v]) + alone_size[v], v) for v in group)
+            if cost > cur:
+                break
+            alone.append(m)
+            group.remove(m)
+            cur = shared(group)
+        pieces = [(int(cur), group)] if group else []
+        return pieces + [(alone_size[m], [m]) for m in alone]
+
     def blocked(k: int, used: int, waiting: dict[int, int]) -> int:
         """Free positions of still-waiting shapes that placing pattern k would block."""
         return sum(waiting.get(tones[q], 0) for q in overlap[k] if not mask[q] & used)
@@ -217,6 +275,15 @@ def packed_split(
         plan: list[list[tuple[int, list[int]]]] = []
         entries: list[tuple[int, int, int]] = []  # (size, class, j)
         for c, aps in enumerate(groups):
+            if reuse_aware and simple[c]:
+                members = [sts[0] for sts in aps if sts and sts[0] in active]
+                pieces = share_plan(t, members)
+                if pieces is None:
+                    return None
+                pieces.sort(key=lambda e: (-e[0], e[1]))
+                entries += [(s, c, j) for j, (s, _) in enumerate(pieces)]
+                plan.append([(-1, sts) for _, sts in pieces])
+                continue
             per_ap = []
             for sts in aps:
                 req = []
@@ -255,7 +322,15 @@ def packed_split(
     order = sorted(active, key=lambda n: (eff[n, rep[sizes[0]]], n))  # slowest first
     best = None
     while active:
-        cands = np.unique([eff[n, rep[s]] for n in active for s in sizes])
+        values = [eff[n, rep[s]] for n in active for s in sizes]
+        if reuse_aware:  # targets a shared piece can meet exactly
+            for c, aps in enumerate(groups):
+                members = [sts[0] for sts in aps if sts and sts[0] in active] if simple[c] else []
+                if len(members) > 1:
+                    aps_c = frozenset(int(assoc[n]) for n in members)
+                    values += [rr.rate(n, s, aps_c - {int(assoc[n])}) for n in members
+                               for s in sizes]  # fmt: skip
+        cands = np.unique(values)
         cands = cands[cands > 0]
         best = attempt(float(cands[0]), active) if len(cands) else None
         if best is not None:
@@ -277,7 +352,7 @@ def packed_split(
     for c, aps in enumerate(groups):
         ids = [k for k, _ in best[c]]
         blocks.append(frozenset().union(*(problem.patterns[k].units for k in ids)))
-        if kind == "maxmin":
+        if kind == "maxmin" or (reuse_aware and simple[c]):
             for k, sts in best[c]:
                 assign.update(dict.fromkeys(sts, k))
         else:
@@ -295,13 +370,15 @@ def phase2(
     kind: ObjectiveKind,
     split: Split = "packed",
     mru: bool = True,
+    reuse_aware: bool = True,
 ) -> tuple[dict[int, int], list[Block]]:
     """Phase 2; returns ({station: pattern id}, units given to each class).
 
-    ``mru`` applies to the packed split; the proportional ablation always cuts single RUs.
+    ``mru`` and ``reuse_aware`` apply to the packed split; the proportional ablation always cuts
+    single RUs and plans reuse with interference-free rates.
     """
     if split == "packed":
-        return packed_split(problem, classes, kind, mru)
+        return packed_split(problem, classes, kind, mru, reuse_aware=reuse_aware)
     sized = [class_need(problem, c, demand) for c in classes]
     blocks = split_band(problem.patterns.n_units, [s[0] for s in sized], [s[1] for s in sized])
     assoc = problem.topology.assoc

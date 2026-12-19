@@ -1,0 +1,23 @@
+# Interference scenario (RESEARCH_NOTES §14, user decisions 2026-12-17/19): tone sharing between APs.
+# At the TGax 10 m spacing almost no pair of stations of different APs may share tones (rate-gain
+# rule), so the base results say little about reuse. Spreading the 4 APs apart (each in its own
+# s x s cell; office walls every 20 m) makes sharing possible: on 50 layouts with 32 stations at
+# 160 MHz, 0 % / 14 % / 26 % / 33 % of cross-AP pairs may share at 10 / 15 / 20 / 25 m.
+# Load: 32 / 48 / 64 stations (user decision 2026-12-17). No coordination overhead (E2 covers it).
+extends: base_enterprise.yaml
+name: interference
+phy:
+  bandwidth_mhz: 160
+topology:
+  n_stas: 32
+schemes:
+  - mrucora               # reuse-aware: shared tones planned with the sharers' interference
+  - mrucora_naive_reuse   # ablation: shared tones planned interference-free (the first version)
+  - mrucora_no_reuse      # ablation: no tone sharing
+  - co_ofdma_no_mru       # coordinated, single RUs (reuse-aware)
+  - per_ap_mru            # fixed equal split per AP, MRUs, no sharing
+  - equal_split           # fixed equal split per AP, equal RU sizes
+  - greedy                # DQN paper benchmark (coordinated, no sharing)
+sweep:
+  topology.ap_spacing_m: [10.0, 15.0, 20.0, 25.0]
+  topology.n_stas: [32, 48, 64]
