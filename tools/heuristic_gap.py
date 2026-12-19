@@ -3,7 +3,11 @@
 Grid: enterprise x 80/160 MHz x M = 2, 3, 4 x N = 4, 8, 12, 16 x ``--topologies``
 topologies, objective max-min. The ``--seed`` option overrides the configs' root seed: seed 7 is
 the development seed used while designing MRU-CoRA; G3 is reported on the configs' own seed (2026).
-One CSV row per (instance, scheme) with planning-rate min and sum (b/s) and run time.
+One CSV row per (instance, scheme) with run time and worst-station and total throughput (Mb/s),
+both at planning rates (``min_mbps``, ``sum_mbps``: the ILP's model, interference-free) and at
+realized rates (``real_min_mbps``, ``real_sum_mbps``: SINR with every AP that serves a station on
+the same units). The ILP's planning optimum bounds every allocation's realized worst station from
+above; where no stations of different APs may share units the two coincide (RESEARCH_NOTES §14).
 
     python tools/heuristic_gap.py --out results/m4_gap [--seed 7] [--topologies 20]
 """
@@ -23,13 +27,20 @@ import pandas as pd
 
 from mrucora.alloc.heuristic.mrucora import solve_mrucora
 from mrucora.alloc.ilp import solve_ilp
-from mrucora.alloc.model import build_problem, objective, validate
+from mrucora.alloc.model import (
+    Allocation,
+    Problem,
+    build_problem,
+    objective,
+    realized_rates_bps,
+    validate,
+)
 from mrucora.config import config_from_dict, config_hash, config_to_dict, load_config
 
 ROOT = Path(__file__).resolve().parents[1]
 FIELDS = [
     "scenario", "bandwidth_mhz", "n_aps", "n_stas", "index", "seed", "scheme", "status",
-    "min_mbps", "sum_mbps", "time_ms", "config_hash",
+    "min_mbps", "sum_mbps", "real_min_mbps", "real_sum_mbps", "time_ms", "config_hash",
 ]  # fmt: skip
 VARIANTS: dict[str, dict[str, Any]] = {
     "mrucora": {},
@@ -37,6 +48,14 @@ VARIANTS: dict[str, dict[str, Any]] = {
     "proportional_split": {"split": "proportional"},
     "co_ofdma_no_mru": {"mru": False, "phase3": False},
 }
+
+
+def _rates(prob: Problem, alloc: Allocation) -> dict[str, float]:
+    """Planning and realized worst-station and total throughput (Mb/s)."""
+    real = realized_rates_bps(prob, alloc) / 1e6
+    return {"min_mbps": objective(prob, alloc, "maxmin") / 1e6,
+            "sum_mbps": objective(prob, alloc, "sum") / 1e6,
+            "real_min_mbps": float(min(real)), "real_sum_mbps": float(real.sum())}  # fmt: skip
 
 
 def run_instance(job: tuple[str, int, int, int, int, int | None]) -> list[dict[str, Any]]:
@@ -58,31 +77,28 @@ def run_instance(job: tuple[str, int, int, int, int, int | None]) -> list[dict[s
     }  # fmt: skip
     rows = []
     res = solve_ilp(prob, cfg.alloc)
-    rows.append({**base, "scheme": "ilp", "status": res.status,
-                 "min_mbps": objective(prob, res.allocation, "maxmin") / 1e6,
-                 "sum_mbps": objective(prob, res.allocation, "sum") / 1e6,
+    rows.append({**base, "scheme": "ilp", "status": res.status, **_rates(prob, res.allocation),
                  "time_ms": res.solve_time_s * 1e3})  # fmt: skip
     for name, kw in VARIANTS.items():
         h = solve_mrucora(prob, "maxmin", **kw)
         validate(prob, h.allocation)
-        rows.append({**base, "scheme": name, "status": "VALID",
-                     "min_mbps": objective(prob, h.allocation, "maxmin") / 1e6,
-                     "sum_mbps": objective(prob, h.allocation, "sum") / 1e6,
+        rows.append({**base, "scheme": name, "status": "VALID", **_rates(prob, h.allocation),
                      "time_ms": h.total_s * 1e3})  # fmt: skip
     return rows
 
 
 def summarize(df: pd.DataFrame) -> pd.DataFrame:
-    """Gap to the ILP's max-min value (%), per scheme and (bandwidth, N)."""
+    """Gap (%) of each scheme's realized worst station to the ILP's planning optimum (a bound),
+    per scheme and (bandwidth, N); the ILP's own allocation is scored the same way."""
     ilp = df[df.scheme == "ilp"].set_index(
         ["scenario", "bandwidth_mhz", "n_aps", "n_stas", "index"]
     )
     out = []
-    for scheme, g in df[df.scheme != "ilp"].groupby("scheme"):
+    for scheme, g in df.groupby("scheme"):
         g = g.set_index(ilp.index.names)
         ref = ilp.loc[g.index, "min_mbps"]
-        gap = (1 - g["min_mbps"] / ref.where(ref > 0)).fillna(0.0) * 100
-        sgap = (1 - g["sum_mbps"] / ilp.loc[g.index, "sum_mbps"]) * 100
+        gap = (1 - g["real_min_mbps"] / ref.where(ref > 0)).fillna(0.0) * 100
+        sgap = (1 - g["real_sum_mbps"] / ilp.loc[g.index, "sum_mbps"]) * 100
         t = pd.DataFrame({"gap": gap, "sum_gap": sgap, "ms": g["time_ms"]}).reset_index()
         for (bw, n), h in t.groupby(["bandwidth_mhz", "n_stas"]):
             out.append({

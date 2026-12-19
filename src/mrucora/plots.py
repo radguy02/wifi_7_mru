@@ -58,7 +58,7 @@ GRID = "#e7e7e7"
 AXIS = "#c2c2c2"
 
 NAMES = {
-    "ilp": "ILP (optimum)",
+    "ilp": "ILP",
     "mrucora": "MRU-CoRA",
     "co_ofdma_no_mru": "Co-OFDMA w/o MRU",
     "per_ap_mru": "Per-AP MRU",
@@ -387,13 +387,19 @@ def tab_params(e1_dir: Path, e2_dir: Path, out: Path) -> Path:
 
 
 def _gap_stats(h: pd.Series, ref: pd.Series) -> tuple[float, float, float]:
-    """(% instances at the optimum, mean gap %, worst gap %) of minima h against optima ref."""
+    """(% instances at the bound, mean gap %, worst gap %) of minima h against bounds ref."""
     gap = 100 * (ref - h) / ref
     return 100 * float((gap <= 1e-9).mean()), float(gap.mean()), float(gap.max())
 
 
 def tab_optimality(gap_csv: Path, n32_dir: Path, out: Path) -> Path:
-    """Max-min optimality gap to the ILP and median run time, N <= 16 and N = 32."""
+    """Max-min gap to the ILP bound and median run time, N <= 16 and N = 32.
+
+    Every scheme, the ILP included, is scored by its realized worst-station rate (SINR with every AP
+    on the same units) against the ILP's planning optimum, which bounds any allocation's realized
+    worst station from above and equals the optimum where no stations of different APs may share
+    units.
+    """
     keys = ["bandwidth_mhz", "n_aps", "n_stas", "index"]
     small = pd.read_csv(gap_csv)
     small = small[small.scenario == "enterprise"]
@@ -407,33 +413,30 @@ def tab_optimality(gap_csv: Path, n32_dir: Path, out: Path) -> Path:
     rows, csv_rows = [], []
     for s in schemes:
         row = [NAMES[s]]
-        if s == "ilp":
-            row += ["100", "0", f"{ilp_s.time_ms.median():.0f}"]
-        else:
-            h = small[small.scheme == s].set_index(keys)
-            opt, mean, _ = _gap_stats(h.min_mbps, ilp_s.loc[h.index].min_mbps)
-            row += [f"{opt:.1f}", f"{mean:.2f}", f"{h.time_ms.median():.1f}"]
+        h = small[small.scheme == s].set_index(keys)
+        opt, mean, _ = _gap_stats(h.real_min_mbps, ilp_s.loc[h.index].min_mbps)
+        ms = f"{h.time_ms.median():.0f}" if s == "ilp" else f"{h.time_ms.median():.1f}"
+        row += [f"{opt:.1f}", f"{mean:.2f}", ms]
         csv_row = list(row)
         for bw in bws:
             b = big[big[bw_key] == bw]
             t = timing[(timing[bw_key] == bw) & (timing.scheme == s)].time_ms
-            if s == "ilp":
-                n_opt = int((b[b.scheme == "ilp"].status == "OPTIMAL").sum())
-                cells = [f"{100 * n_opt / len(b[b.scheme == 'ilp']):.0f}", "0"]
-                row += [*cells, f"{t.median() / 1000:.1f}\\,s"]
-                csv_row += [*cells, f"{t.median():.0f}"]
-            elif s in set(b.scheme):
+            if s in set(b.scheme):
                 ref = b[b.scheme == "ilp"].set_index("index").plan_min_mbps
-                h2 = b[b.scheme == s].set_index("index").plan_min_mbps
+                h2 = b[b.scheme == s].set_index("index").min_mbps
                 opt, mean, _ = _gap_stats(h2, ref.loc[h2.index])
-                row += [f"{opt:.1f}", f"{mean:.2f}", f"{t.median():.0f}"]
-                csv_row += row[-3:]
+                cells = [f"{opt:.1f}", f"{mean:.2f}"]
+                ms = f"{t.median() / 1000:.1f}\\,s" if s == "ilp" else f"{t.median():.0f}"
+                row += [*cells, ms]
+                csv_row += [*cells, f"{t.median():.0f}"]
             else:
                 row += ["--", "--", "--"]
                 csv_row += ["not run"] * 3
         rows.append(row)
         csv_rows.append(csv_row)
     n_big = int((big.scheme == "ilp").sum() / len(bws))
+    proven = 100 * float((small[small.scheme == "ilp"].status == "OPTIMAL").mean())
+    proven_big = 100 * float((big[big.scheme == "ilp"].status == "OPTIMAL").mean())
     head = [
         " & \\multicolumn{3}{c}{$N \\le 16$, 80/160\\,MHz} "
         + "".join(f"& \\multicolumn{{3}}{{c}}{{$N = 32$, {bw}\\,MHz}} " for bw in bws)
@@ -441,8 +444,12 @@ def tab_optimality(gap_csv: Path, n32_dir: Path, out: Path) -> Path:
         "".join(f"\\cmidrule(lr){{{2 + 3 * k}-{4 + 3 * k}}}" for k in range(1 + len(bws))),
         "Scheme" + " & Opt.\\,\\% & Gap\\,\\% & ms" * (1 + len(bws)) + " \\\\",
     ]
-    note = (f"Opt.: share of instances where the scheme attains the max-min optimum proven by the "
-            f"ILP; Gap: mean shortfall of the worst-station rate below the optimum; ms: median run "
+    note = (f"Opt.: share of instances where the scheme's realized worst-station rate reaches the "
+            f"ILP's max-min optimum of the interference-free planning model; Gap: mean shortfall "
+            f"below it. That optimum bounds every allocation's realized worst station from above "
+            f"and is the exact optimum wherever stations of different APs cannot share units; the "
+            f"ILP row scores the ILP's own allocation. ILP proven optimal in {proven:.0f}\\% "
+            f"($N \\le 16$) and {proven_big:.0f}\\% ($N = 32$) of instances. ms: median run "
             f"time (ILP at $N = 32$ in seconds). $N \\le 16$: {n_small} instances (enterprise, "
             f"$M$ = 2--4, $N$ = 4--16, 20 topologies each); $N = 32$: the {n_big} topologies per "
             f"bandwidth of E1/E2 ($M$ = 4). Run times: one CP-SAT worker, 10 instances in "
@@ -458,7 +465,7 @@ def tab_optimality(gap_csv: Path, n32_dir: Path, out: Path) -> Path:
     )
     _csv(out / "tab_optimality.csv", csv_head, csv_rows, csv_note)
     return _table(out / "tab_optimality.tex",
-                  "Optimality gap to the ILP and run time (max-min objective).", "tab:optimality",
+                  "Gap to the ILP bound and run time (max-min objective).", "tab:optimality",
                   "@{}l" + "rrr" * (1 + len(bws)) + "@{}", head, rows, note, wide=True)  # fmt: skip
 
 

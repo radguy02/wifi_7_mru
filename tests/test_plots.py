@@ -63,15 +63,18 @@ def results(tmp_path: Path) -> Path:
            [{"point": {"traffic.coord_overhead_ms": o},
              "config": _cfg(**{"traffic.coord_overhead_ms": o, "phy.bandwidth_mhz": 160})}
             for o in (0.0, 0.5)])  # fmt: skip
-    # G3, N <= 16: ILP optimum 10 on two instances; MRU-CoRA 10/10, no-MRU 8/10.
+    # G3, N <= 16: ILP planning optimum 10 on two instances. Realized: MRU-CoRA 10/10, no-MRU
+    # 8/10 (planned 10/10: the table must use realized rates), the ILP's own allocation 10/9.
     gap = []
     for i in range(2):
-        for s, v, t in (("ilp", 10.0, 200.0), ("mrucora", 10.0, 7.0),
-                        ("co_ofdma_no_mru", 8.0 if i == 0 else 10.0, 5.0),
-                        ("proportional_split", 5.0, 2.0)):  # fmt: skip
+        for s, v, real, t in (("ilp", 10.0, 10.0 if i == 0 else 9.0, 200.0),
+                              ("mrucora", 10.0, 10.0, 7.0),
+                              ("co_ofdma_no_mru", 10.0, 8.0 if i == 0 else 10.0, 5.0),
+                              ("proportional_split", 5.0, 5.0, 2.0)):  # fmt: skip
             gap.append({"scenario": "enterprise", "bandwidth_mhz": 80, "n_aps": 4, "n_stas": 16,
                         "index": i, "seed": 2026, "scheme": s, "status": "OPTIMAL",
-                        "min_mbps": v, "sum_mbps": 4 * v, "time_ms": t})  # fmt: skip
+                        "min_mbps": v, "sum_mbps": 4 * v, "real_min_mbps": real,
+                        "real_sum_mbps": 4 * real, "time_ms": t})  # fmt: skip
     (r / "m4_gap").mkdir(parents=True)
     pd.DataFrame(gap).to_csv(r / "m4_gap" / "gap_eval.csv", index=False)
     # G3, N = 32.
@@ -82,7 +85,7 @@ def results(tmp_path: Path) -> Path:
                             ("co_ofdma_no_mru", 24.0, 30.0)):  # fmt: skip
                 status = "OPTIMAL" if s == "ilp" else "OK"
                 big.append({"phy.bandwidth_mhz": bw, "index": i, "scheme": s, "status": status,
-                            "plan_min_mbps": v})  # fmt: skip
+                            "plan_min_mbps": v, "min_mbps": v})  # fmt: skip
                 timing.append({"phy.bandwidth_mhz": bw, "index": i, "scheme": s, "time_ms": t})
     (r / "g3_optimality_n32").mkdir(parents=True)
     pd.DataFrame(big).to_csv(r / "g3_optimality_n32" / "results.csv", index=False)
@@ -133,7 +136,8 @@ def test_tables_hold_the_numbers_of_the_csvs(results: Path, tmp_path: Path) -> N
     assert "MRU-CoRA & 100.0 & 0.00 & 7.0 & 100.0 & 0.00 & 40 & 100.0 & 0.00 & 40" in opt
     assert "Co-OFDMA w/o MRU & 50.0 & 10.00" in opt  # one of two at the optimum, gaps 20 and 0
     assert "Proportional split & 0.0 & 50.00 & 2.0 & -- & -- & --" in opt
-    assert "ILP (optimum) & 100 & 0 & 200 & 100 & 0 & 7.0\\,s" in opt
+    assert "ILP & 50.0 & 5.00 & 200 & 100.0 & 0.00 & 7.0\\,s" in opt  # realized 10 and 9 of 10
+    assert "ILP proven optimal in 100\\% ($N \\le 16$) and 100\\% ($N = 32$)" in opt
     assert "\\begin{table*}" in opt
     params = plots.tab_params(results / "e1_mru_gain", results / "e2_coord_gain", out).read_text()
     assert "160/320\\,MHz (E1), 160\\,MHz (E2)" in params and "0/0.5\\,ms" in params
@@ -155,7 +159,8 @@ def test_csv_copies_hold_the_same_numbers(results: Path, tmp_path: Path) -> None
     assert e2.loc["Per-AP MRU", "Coordinated"] == "no"
     assert e2.loc["Per-AP MRU", "Worst station mean (Mb/s)"] == 12.5
     opt = pd.read_csv(out / "tab_optimality.csv", nrows=4, dtype=str).set_index("Scheme")
-    assert opt.loc["ILP (optimum)", "N = 32, 160 MHz: median time (ms)"] == "7000"
+    assert opt.loc["ILP", "N = 32, 160 MHz: median time (ms)"] == "7000"
+    assert opt.loc["ILP", "N <= 16 (80/160 MHz): mean gap (%)"] == "5.00"
     assert opt.loc["Proportional split", "N = 32, 320 MHz: optimal (%)"] == "not run"
     assert opt.loc["MRU-CoRA", "N <= 16 (80/160 MHz): median time (ms)"] == "7.0"
     assert opt.loc["Co-OFDMA w/o MRU", "N <= 16 (80/160 MHz): mean gap (%)"] == "10.00"
